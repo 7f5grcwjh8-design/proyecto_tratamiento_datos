@@ -1,0 +1,369 @@
+# Análisis temático de proyectos H2020 (CORDIS)
+
+**Proyecto final · Tratamiento de Datos · Máster en Ingeniería de Telecomunicación · UC3M (2026/27)**
+
+Clasificación multiclase de los resúmenes de proyectos de investigación financiados por la Comisión Europea dentro de Horizonte 2020. Cada proyecto se asigna a su categoría temática EuroSciVoc de **segundo nivel** (39 clases). Comparamos tres representaciones del texto (TF-IDF, Word2Vec y embeddings contextuales), varios clasificadores (Scikit-learn, una red neuronal en PyTorch y un Transformer con fine-tuning) y analizamos críticamente dónde y por qué fallan.
+
+> Este README es el **informe del proyecto**, no una guía de instalación. Todas las figuras y tablas en las que se apoya la discusión están incluidas aquí. Las instrucciones para reproducir los resultados están en la [sección 9](#9-reproducibilidad).
+
+---
+
+## Índice
+
+1. [Problema y conjunto de datos](#1-problema-y-conjunto-de-datos)
+2. [Análisis exploratorio](#2-análisis-exploratorio)
+3. [Protocolo experimental](#3-protocolo-experimental)
+4. [Representaciones vectoriales](#4-representaciones-vectoriales)
+5. [Modelos](#5-modelos)
+6. [Resultados y evaluación comparativa](#6-resultados-y-evaluación-comparativa)
+7. [Extensión](#7-extensión)
+8. [Conclusiones y limitaciones](#8-conclusiones-y-limitaciones)
+9. [Reproducibilidad](#9-reproducibilidad)
+10. [Equipo y contribuciones](#10-equipo-y-contribuciones)
+11. [Referencias y reconocimiento de autoría](#11-referencias-y-reconocimiento-de-autoría)
+
+---
+
+## 1. Problema y conjunto de datos
+
+### 1.1. Datos
+
+El conjunto `projects.xlsx` contiene **35.378 proyectos H2020** y 19 variables, construidas a partir del [portal de datos de CORDIS](https://data.europa.eu/data/datasets/cordish2020projects). Las variables principales son:
+
+| Variable | Descripción |
+|---|---|
+| `projectID`, `acronym`, `title` | Identificación del proyecto |
+| `summary` | Resumen del proyecto (**entrada de los modelos**) |
+| `startDate`, `endDate` | Fechas de ejecución |
+| `totalCost`, `ecMaxContribution` | Coste total y financiación de la UE |
+| `countryContr`, `coordinatorCountry` | Financiación por país y país coordinador |
+| `euroSciVocCode` | Lista de códigos EuroSciVoc (**origen de la etiqueta**) |
+| `publicationID`, `patentID` | Publicaciones y patentes asociadas |
+| `masterCall`, `subCall`, `fundingScheme`, `topic`, … | Convocatoria e instrumento de financiación (no descritas en el enunciado) |
+
+`SciVocCodes.xlsx` contiene la jerarquía EuroSciVoc: más de mil conceptos en un máximo de seis niveles, que cuelgan de siete raíces.
+
+> `projects.xlsx` **no se sube al repositorio**. El código lo lee desde una ruta local (ver [sección 9](#9-reproducibilidad)).
+
+### 1.2. Construcción de la variable objetivo
+
+Seguimos el criterio fijado en el enunciado:
+
+1. Para cada código EuroSciVoc de un proyecto, recorremos la jerarquía hacia arriba hasta su ancestro de **nivel 2**. Los códigos que no alcanzan el nivel 2 se descartan.
+2. **Una etiqueta por proyecto:** se toma la primera categoría para la que se obtiene un ancestro válido de nivel 2.
+3. Se descartan los proyectos sin ninguna categoría válida.
+
+**Resultado:** se conservan **31.951 proyectos (90,31 %)**, que coincide con el punto de control del enunciado. Quedan **39 clases de nivel 2** y **6 clases de nivel 1**. El nivel 1 se usa como experimento de control.
+
+### 1.3. El coste de la simplificación
+
+Pasar de multietiqueta a etiqueta única es una decisión de modelado que condiciona la interpretación de los resultados:
+
+| | Nivel 2 | Nivel 1 |
+|---|---|---|
+| Proyectos inequívocos (todos sus términos en la misma clase) | 32,2 % | 47,2 % |
+| Etiquetas que cambiarían con la regla de la mayoría | 12,1 % | 11,5 % |
+
+Por tanto **existe un techo**: buena parte de los desacuerdos entre clasificador y etiqueta se deben a haber elegido arbitrariamente una de las varias áreas reales del proyecto. Además, las etiquetas se sugirieron con herramientas automáticas de NLP aplicadas al mismo texto que usamos como entrada, así que una puntuación muy alta debe interpretarse con cautela.
+
+---
+
+## 2. Análisis exploratorio
+
+Notebook: [`proyecto-1.ipynb`](proyecto-1.ipynb) (sección 4.1).
+
+### 2.1. Descripción general
+
+- 35.378 instancias y 19 variables. El texto (`summary`) está completo.
+- `euroSciVocCode` falta en el ~9,4 % de los proyectos, que no pueden tener etiqueta.
+- En `publicationID`/`patentID`, un nulo significa *ninguna publicación/patente*, no un dato ausente.
+- Calidad de datos: 25 resúmenes duplicados, 28 resúmenes con menos de 20 palabras y una celda de `publicationID` truncada por el límite de caracteres de Excel.
+
+### 2.2. Distribución de clases y desbalance
+
+![Distribución de clases de nivel 2](figures/eda_class_distribution.png)
+
+| | Nivel 2 | Nivel 1 |
+|---|---|---|
+| Clases | 39 | 6 |
+| Clase mayoritaria (n) | 3.462 (*biological sciences*) | 12.511 |
+| Clase minoritaria (n) | 9 (*other medical sciences*) | 646 |
+| Ratio mayoritaria/minoritaria | 384,7 | 19,4 |
+| Entropía normalizada | 0,851 | 0,835 |
+| Nº efectivo de clases (exp H) | 22,6 | 4,5 |
+| Clases con < 100 ejemplos | 7 | 0 |
+| Clases con < 1 % de los datos | 19 | 0 |
+
+El desbalance es fuerte. Por eso usamos una **partición estratificada** y medimos con **macro-F1** y desglose por clase.
+
+### 2.3. Modelo de referencia (*baseline*)
+
+| Nivel | Estrategia | Accuracy | Macro-F1 | Weighted-F1 |
+|---|---|---|---|---|
+| Nivel 2 | Clase mayoritaria | 0,108 | 0,005 | 0,021 |
+| Nivel 2 | Aleatorio estratificado | 0,055 | 0,026 | 0,055 |
+| Nivel 1 | Clase mayoritaria | 0,392 | 0,094 | 0,220 |
+| Nivel 1 | Aleatorio estratificado | 0,256 | 0,167 | 0,257 |
+
+Todos los modelos posteriores deben superar claramente estos valores.
+
+### 2.4. Estadísticas básicas
+
+- **Longitud de los resúmenes:** media de 265 palabras y mediana de 276. Son muy homogéneos. Se estima que solo el 0,1 % supera los 512 tokens, pero el 92,7 % supera los 256 (esto importa para los Transformers).
+- **Países:** 57 países coordinadores distintos. Los 5 primeros concentran el 57,2 % de los proyectos.
+- **Instrumentos:** los más frecuentes son MSCA-IF-EF-ST (6.748), SME-1 (3.980) y RIA (3.637).
+
+![Longitud de los resúmenes](figures/eda_summary_length.png)
+![Proyectos por año y por país](figures/eda_year_country.png)
+
+### 2.5. Análisis preliminar del texto
+
+Los términos más frecuentes son genéricos (*project*, *new*, *research*, *based*, *data*…). Se comportan como **stopwords de dominio**: 15 términos aparecen en más del 25 % de los documentos. En cambio, los términos característicos de cada clase son muy específicos, lo que sugiere que TF-IDF con poda por `max_df` debería funcionar bien.
+
+![Nube de palabras](figures/eda_wordcloud.png)
+
+---
+
+## 3. Protocolo experimental
+
+<!-- TODO (Persona 1): completar con los valores definitivos -->
+
+- **Partición:** train / validación / test **estratificada**, con semilla fija (`RANDOM_STATE = 42`). Los índices se guardan en `data/splits/` para que **todos los experimentos usen exactamente los mismos conjuntos**.
+
+| Conjunto | Nº proyectos | % |
+|---|---|---|
+| Entrenamiento | _TODO_ | _TODO_ |
+| Validación | _TODO_ | _TODO_ |
+| Test | _TODO_ | _TODO_ |
+
+- **Selección de hiperparámetros:** solo con el conjunto de validación (o validación cruzada sobre train). El test se usa **una única vez**, para la evaluación final.
+- **Ajustes solo con train:** el vocabulario TF-IDF, los embeddings Word2Vec (si se entrenan) y cualquier escalado se ajustan exclusivamente con el conjunto de entrenamiento.
+- **Métricas:** accuracy, **macro-F1** (métrica principal, por el desbalance), weighted-F1 y desglose por clase (precisión, *recall* y F1).
+- **Incertidumbre:** intervalos de confianza al 95 % por *bootstrap* sobre el conjunto de test. Solo interpretamos las diferencias que superan esa incertidumbre (ver [6.3](#63-significación-de-las-diferencias)).
+
+---
+
+## 4. Representaciones vectoriales
+
+### 4.1. Preprocesado y TF-IDF
+
+<!-- TODO (Persona 1) -->
+
+| Decisión | Valor elegido | Justificación |
+|---|---|---|
+| Tokenización | _TODO (spaCy `en_core_web_sm`)_ | |
+| Minúsculas | Sí | |
+| Stopwords | _TODO (lista estándar + poda por `max_df`)_ | |
+| Lematización / stemming | _TODO_ | |
+| `min_df` / `max_df` | _TODO_ | |
+| `ngram_range` | _TODO_ | |
+| `sublinear_tf` | _TODO_ | |
+| Tamaño del vocabulario | _TODO_ | |
+
+### 4.2. Word2Vec
+
+<!-- TODO (Persona 2) -->
+
+- **Embeddings:** _entrenados sobre el corpus de entrenamiento / preentrenados (indicar cuáles)_.
+- **Hiperparámetros:** dimensión _TODO_, ventana _TODO_, `min_count` _TODO_, CBOW / skip-gram.
+- **Vector de documento:** media de los embeddings de sus palabras (indicar si se pondera, p. ej., por IDF).
+- **Palabras fuera de vocabulario (OOV):** _TODO (se ignoran / …)_. Porcentaje de tokens OOV: _TODO_.
+
+### 4.3. Embeddings contextuales (Transformer congelado)
+
+<!-- TODO (Persona 3) -->
+
+- **Modelo:** _TODO (p. ej., `bert-base-uncased`, `roberta-base`)_.
+- **Entrada:** texto **sin preprocesar**.
+- **De tokens a documento:** _TODO (token `[CLS]` / *mean pooling* con máscara de atención)_.
+- **Textos largos:** _TODO (truncado a 512 tokens / troceado y promedio)_. Afecta al ~0,1 % de los resúmenes.
+- **Dimensión resultante:** _TODO_. Tiempo de extracción y hardware: _TODO_.
+
+---
+
+## 5. Modelos
+
+### 5.1. Scikit-learn
+
+<!-- TODO (Persona 1) -->
+
+- Algoritmo(s): _TODO (regresión logística, SVM lineal…)_.
+- Búsqueda de hiperparámetros: _TODO (rejilla, rango de `C`, `class_weight`…)_.
+- Resultado en validación por representación: _TODO_.
+
+### 5.2. Red neuronal en PyTorch
+
+<!-- TODO (Persona 2) -->
+
+- Arquitectura: _TODO (capas, dimensiones, activaciones, dropout)_.
+- Entrenamiento: optimizador, tasa de aprendizaje, tamaño de lote, épocas, *early stopping* sobre macro-F1 de validación, función de pérdida (¿ponderada por clase?).
+
+![Curvas de aprendizaje](figures/mlp_learning_curves.png)
+
+### 5.3. Fine-tuning de un Transformer
+
+<!-- TODO (Persona 3) -->
+
+- Modelo base: _TODO_. Biblioteca: Hugging Face Transformers.
+- Hiperparámetros: tasa de aprendizaje, épocas, tamaño de lote, `max_length`, *warmup*.
+- Hardware: GPU gratuita de Google Colab (_TODO: modelo de GPU y tiempo de entrenamiento_).
+- Diferencia con 4.3: aquí **se actualizan los pesos del Transformer** con las etiquetas. En 4.3 el Transformer solo extrae características y sus pesos permanecen congelados.
+
+---
+
+## 6. Resultados y evaluación comparativa
+
+<!-- TODO (Persona 4): rellenar con los resultados sobre TEST -->
+
+### 6.1. Comparación de representaciones y modelos (nivel 2, test)
+
+| Representación | Modelo | Accuracy | Macro-F1 [IC 95 %] | Weighted-F1 |
+|---|---|---|---|---|
+| — | Baseline (clase mayoritaria) | 0,108 | 0,005 | 0,021 |
+| TF-IDF | _Scikit-learn_ | | | |
+| TF-IDF | MLP (PyTorch) | | | |
+| Word2Vec | _Scikit-learn_ | | | |
+| Word2Vec | MLP (PyTorch) | | | |
+| Embeddings contextuales | _Scikit-learn_ | | | |
+| Embeddings contextuales | MLP (PyTorch) | | | |
+| — | Transformer con fine-tuning | | | |
+
+![Comparación de macro-F1](figures/comparison_macro_f1.png)
+
+### 6.2. Nivel 1 frente a nivel 2
+
+¿Cambia el ranking de las tres representaciones al variar la granularidad?
+
+| Representación | Macro-F1 nivel 2 | Macro-F1 nivel 1 | Ranking nivel 2 | Ranking nivel 1 |
+|---|---|---|---|---|
+| TF-IDF | | | | |
+| Word2Vec | | | | |
+| Embeddings contextuales | | | | |
+
+### 6.3. Significación de las diferencias
+
+_TODO:_ con un test de _N_ proyectos, el intervalo de confianza del macro-F1 tiene una anchura aproximada de _±X_ puntos. Por tanto, solo consideramos significativas las diferencias mayores de _X_ puntos. Las diferencias menores se reportan como **empates**.
+
+### 6.4. Desglose por clase
+
+_TODO:_ F1 por clase de la mejor configuración, ordenado por número de ejemplos. ¿Las clases minoritarias son las peores?
+
+![F1 por clase](figures/per_class_f1.png)
+
+### 6.5. Análisis de errores
+
+![Matriz de confusión de la mejor configuración](figures/confusion_matrix_best.png)
+
+- **¿Entre categorías hermanas o no relacionadas?** _TODO:_ porcentaje de errores en los que la clase predicha comparte la raíz de nivel 1 con la clase real.
+- **¿Ambigüedad de la etiqueta o fallo del modelo?** _TODO:_ porcentaje de errores en los que la clase predicha es **una de las categorías de nivel 2 descartadas** del propio proyecto. Esos errores no son realmente fallos del modelo, sino consecuencia de la simplificación a etiqueta única.
+- Ejemplos cualitativos de errores representativos.
+
+---
+
+## 7. Extensión
+
+<!-- TODO (Persona 4): título y descripción de la extensión elegida -->
+
+**Propuesta: ¿qué aporta el texto?** Comparamos tres clasificadores:
+
+1. Solo metadatos: coste, contribución de la UE, duración, país coordinador y número de países.
+2. Solo texto: la mejor configuración del proyecto básico.
+3. Metadatos y texto combinados.
+
+| Entrada | Accuracy | Macro-F1 [IC 95 %] |
+|---|---|---|
+| Solo metadatos | | |
+| Solo texto | | |
+| Combinado | | |
+
+Discusión: _TODO_.
+
+---
+
+## 8. Conclusiones y limitaciones
+
+<!-- TODO (todo el equipo) -->
+
+**Conclusiones**
+- _TODO_
+
+**Limitaciones**
+- Una sola etiqueta por proyecto: el techo de rendimiento está limitado por la ambigüedad de la etiqueta (§1.3).
+- Posible sesgo por cómo se generaron las etiquetas: con NLP automático sobre el mismo texto de entrada.
+- Clases con muy pocos ejemplos (7 clases con menos de 100): su F1 tiene una varianza muy alta en test.
+- _TODO_
+
+---
+
+## 9. Reproducibilidad
+
+### 9.1. Estructura del repositorio
+
+```
+.
+├── README.md                 # Este informe
+├── requirements.txt
+├── proyecto-1.ipynb          # 4.1 Análisis exploratorio
+├── notebooks/                # TODO: un notebook por bloque
+│   ├── 01_target_and_split.ipynb
+│   ├── 02_tfidf_sklearn.ipynb
+│   ├── 03_word2vec_pytorch.ipynb
+│   ├── 04_transformers.ipynb       # embeddings + fine-tuning (Colab)
+│   ├── 05_evaluation.ipynb
+│   └── 06_extension.ipynb
+├── src/                      # Código compartido (etiqueta, split, métricas)
+├── data/splits/              # Índices de train/val/test (sin datos brutos)
+└── figures/                  # Figuras usadas en este README
+```
+
+### 9.2. Datos
+
+Coloca `projects.xlsx` y `SciVocCodes.xlsx` en una carpeta local e indica su ruta:
+
+```bash
+export CORDIS_DATA_DIR=/ruta/a/los/datos   # Linux/macOS
+set CORDIS_DATA_DIR=C:\ruta\a\los\datos    # Windows
+```
+
+Si no se define, se buscan en la carpeta del notebook.
+
+### 9.3. Entorno
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+python -m spacy download en_core_web_sm
+```
+
+Los notebooks de Transformers están pensados para ejecutarse en **Google Colab con GPU**.
+
+### 9.4. Orden de ejecución
+
+1. `01_target_and_split`: construye la etiqueta y guarda los índices de la partición.
+2. `02`–`04`: generan las representaciones y entrenan los modelos.
+3. `05_evaluation`: evalúa sobre test y genera las tablas y figuras de la sección 6.
+4. `06_extension`.
+
+Semilla global: `RANDOM_STATE = 42`.
+
+---
+
+## 10. Equipo y contribuciones
+
+| Miembro | Contribución principal |
+|---|---|
+| _Nombre 1_ | Construcción de la etiqueta y partición común; preprocesado y TF-IDF; modelos de Scikit-learn |
+| _Nombre 2_ | Word2Vec; red neuronal en PyTorch; repetición con el nivel 1 |
+| _Nombre 3_ | Embeddings contextuales (Transformer congelado); fine-tuning con Hugging Face |
+| _Nombre 4_ | Módulo de métricas e intervalos de confianza; análisis de errores; extensión; integración del README |
+
+El análisis exploratorio (§2) lo realizó _TODO_.
+
+---
+
+## 11. Referencias y reconocimiento de autoría
+
+- CORDIS – EU research projects under Horizon 2020: <https://data.europa.eu/data/datasets/cordish2020projects>
+- EuroSciVoc – European Science Vocabulary: <https://op.europa.eu/en/web/eu-vocabularies/euroscivoc>
+- Bibliotecas: scikit-learn, PyTorch, Hugging Face Transformers, Gensim, spaCy, pandas, matplotlib, seaborn, wordcloud.
+- _TODO: indicar aquí cualquier fragmento de código externo o material de terceros que se haya utilizado, con su fuente._
