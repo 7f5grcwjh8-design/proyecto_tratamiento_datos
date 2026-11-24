@@ -126,7 +126,7 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ## 3. Protocolo experimental
 
-<!-- TODO (Persona 1): completar con los valores definitivos -->
+<!-- TODO (Marco): completar con los valores definitivos -->
 
 - **Partición:** train / validación / test **estratificada**, con semilla fija (`RANDOM_STATE = 42`). Los índices se guardan en `data/splits/` para que **todos los experimentos usen exactamente los mismos conjuntos**.
 
@@ -147,7 +147,7 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ### 4.1. Preprocesado y TF-IDF
 
-<!-- TODO (Persona 1) -->
+<!-- TODO (Marco) -->
 
 | Decisión | Valor elegido | Justificación |
 |---|---|---|
@@ -162,7 +162,7 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ### 4.2. Word2Vec
 
-<!-- TODO (Persona 2) -->
+<!-- TODO (Dani) -->
 
 - **Embeddings:** _entrenados sobre el corpus de entrenamiento / preentrenados (indicar cuáles)_.
 - **Hiperparámetros:** dimensión _TODO_, ventana _TODO_, `min_count` _TODO_, CBOW / skip-gram.
@@ -171,7 +171,7 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ### 4.3. Embeddings contextuales (Transformer congelado)
 
-<!-- TODO (Persona 3) -->
+<!-- TODO (Isa) -->
 
 - **Modelo:** _TODO (p. ej., `bert-base-uncased`, `roberta-base`)_.
 - **Entrada:** texto **sin preprocesar**.
@@ -185,7 +185,7 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ### 5.1. Scikit-learn
 
-<!-- TODO (Persona 1) -->
+<!-- TODO (Marco) -->
 
 - Algoritmo(s): _TODO (regresión logística, SVM lineal…)_.
 - Búsqueda de hiperparámetros: _TODO (rejilla, rango de `C`, `class_weight`…)_.
@@ -193,7 +193,7 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ### 5.2. Red neuronal en PyTorch
 
-<!-- TODO (Persona 2) -->
+<!-- TODO (Dani) -->
 
 - Arquitectura: _TODO (capas, dimensiones, activaciones, dropout)_.
 - Entrenamiento: optimizador, tasa de aprendizaje, tamaño de lote, épocas, *early stopping* sobre macro-F1 de validación, función de pérdida (¿ponderada por clase?).
@@ -202,7 +202,7 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ### 5.3. Fine-tuning de un Transformer
 
-<!-- TODO (Persona 3) -->
+<!-- TODO (Isa) -->
 
 - Modelo base: _TODO_. Biblioteca: Hugging Face Transformers.
 - Hiperparámetros: tasa de aprendizaje, épocas, tamaño de lote, `max_length`, *warmup*.
@@ -213,7 +213,7 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ## 6. Resultados y evaluación comparativa
 
-<!-- TODO (Persona 4): rellenar con los resultados sobre TEST -->
+<!-- TODO (Adri): rellenar con los resultados sobre TEST -->
 
 ### 6.1. Comparación de representaciones y modelos (nivel 2, test)
 
@@ -262,7 +262,7 @@ _TODO:_ F1 por clase de la mejor configuración, ordenado por número de ejemplo
 
 ## 7. Extensión
 
-<!-- TODO (Persona 4): título y descripción de la extensión elegida -->
+<!-- TODO (Adri): título y descripción de la extensión elegida -->
 
 **Propuesta: ¿qué aporta el texto?** Comparamos tres clasificadores:
 
@@ -352,10 +352,10 @@ Semilla global: `RANDOM_STATE = 42`.
 
 | Miembro | Contribución principal |
 |---|---|
-| _Nombre 1_ | Construcción de la etiqueta y partición común; preprocesado y TF-IDF; modelos de Scikit-learn |
-| _Nombre 2_ | Word2Vec; red neuronal en PyTorch; repetición con el nivel 1 |
-| _Nombre 3_ | Embeddings contextuales (Transformer congelado); fine-tuning con Hugging Face |
-| _Nombre 4_ | Módulo de métricas e intervalos de confianza; análisis de errores; extensión; integración del README |
+| Marco | Construcción de la etiqueta y partición común; preprocesado y TF-IDF; modelos de Scikit-learn |
+| Dani | Word2Vec; red neuronal en PyTorch; repetición con el nivel 1 |
+| Isa | Embeddings contextuales (Transformer congelado); fine-tuning con Hugging Face |
+| Adri | Módulo de métricas e intervalos de confianza; análisis de errores; extensión; integración del README |
 
 El análisis exploratorio (§2) lo realizó _TODO_.
 
