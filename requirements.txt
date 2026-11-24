@@ -1,0 +1,13 @@
+numpy
+pandas
+openpyxl
+matplotlib
+seaborn
+wordcloud
+scikit-learn
+spacy
+gensim
+torch
+transformers
+datasets
+accelerate

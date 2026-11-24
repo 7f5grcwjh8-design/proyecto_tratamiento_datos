@@ -1,2 +1,20 @@
 # PDFs
 *.pdf
+
+# Python / Jupyter
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.venv/
+
+# Artefactos pesados (embeddings, modelos entrenados)
+data/cache/
+models/
+*.pt
+*.bin
+*.safetensors
+*.npy
+
+# Basura de macOS
+__MACOSX/
+.DS_Store
