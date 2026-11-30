@@ -1,0 +1,4 @@
+modelo,C,class_weight,val_macro_f1,val_accuracy,alpha
+SVM lineal,1.0,balanced,0.43472452339987744,0.545795952430628,
+Regresión logística,30.0,balanced,0.398025945338371,0.5424577508867098,
+Complement NB,,,0.2831563096862544,0.4721468808679324,0.03

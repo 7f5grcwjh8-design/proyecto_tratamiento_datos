@@ -53,6 +53,8 @@ Seguimos el criterio fijado en el enunciado:
 2. **Una etiqueta por proyecto:** se toma la primera categoría para la que se obtiene un ancestro válido de nivel 2.
 3. Se descartan los proyectos sin ninguna categoría válida.
 
+En la práctica, el punto 2 se implementa tomando **el primer código EuroSciVoc** de cada proyecto y descartando el proyecto si ese código no alcanza el nivel 2. Si en su lugar se recorrieran todos los códigos hasta encontrar uno válido, se conservarían 31 proyectos más (31.982, 90,40 %). Elegimos la primera interpretación porque es la que reproduce exactamente el punto de control del enunciado.
+
 **Resultado:** se conservan **31.951 proyectos (90,31 %)**, que coincide con el punto de control del enunciado. Quedan **39 clases de nivel 2** y **6 clases de nivel 1**. El nivel 1 se usa como experimento de control.
 
 ### 1.3. El coste de la simplificación
@@ -126,15 +128,15 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ## 3. Protocolo experimental
 
-<!-- TODO (Marco): completar con los valores definitivos -->
-
-- **Partición:** train / validación / test **estratificada**, con semilla fija (`RANDOM_STATE = 42`). Los índices se guardan en `data/splits/` para que **todos los experimentos usen exactamente los mismos conjuntos**.
+- **Partición:** train / validación / test (70 / 15 / 15) **estratificada por la etiqueta de nivel 2**, con semilla fija (`RANDOM_STATE = 42`). Los índices se guardan en `data/splits/` para que **todos los experimentos usen exactamente los mismos conjuntos**.
 
 | Conjunto | Nº proyectos | % |
 |---|---|---|
-| Entrenamiento | _TODO_ | _TODO_ |
-| Validación | _TODO_ | _TODO_ |
-| Test | _TODO_ | _TODO_ |
+| Entrenamiento | 22.365 | 70,0 % |
+| Validación | 4.793 | 15,0 % |
+| Test | 4.793 | 15,0 % |
+
+Las 39 clases están presentes en los tres conjuntos. Al estratificar por nivel 2 también queda bien repartido el nivel 1, porque cada clase de nivel 2 cuelga de una única raíz.
 
 - **Selección de hiperparámetros:** solo con el conjunto de validación (o validación cruzada sobre train). El test se usa **una única vez**, para la evaluación final.
 - **Ajustes solo con train:** el vocabulario TF-IDF, los embeddings Word2Vec (si se entrenan) y cualquier escalado se ajustan exclusivamente con el conjunto de entrenamiento.
@@ -147,18 +149,21 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ### 4.1. Preprocesado y TF-IDF
 
-<!-- TODO (Marco) -->
+Notebook: [`notebooks/02_tfidf_sklearn.ipynb`](notebooks/02_tfidf_sklearn.ipynb). Código del preprocesado: [`src/preprocessing.py`](src/preprocessing.py).
 
 | Decisión | Valor elegido | Justificación |
 |---|---|---|
-| Tokenización | _TODO (spaCy `en_core_web_sm`)_ | |
-| Minúsculas | Sí | |
-| Stopwords | _TODO (lista estándar + poda por `max_df`)_ | |
-| Lematización / stemming | _TODO_ | |
-| `min_df` / `max_df` | _TODO_ | |
-| `ngram_range` | _TODO_ | |
-| `sublinear_tf` | _TODO_ | |
-| Tamaño del vocabulario | _TODO_ | |
+| Tokenización | spaCy `en_core_web_sm` (sin *parser* ni NER) | Gestiona guiones y acrónimos mejor que una expresión regular. *Parser* y NER no se usan. |
+| Minúsculas | Sí | Reduce el vocabulario. La pérdida de distinciones como *US*/*us* es irrelevante para la temática. |
+| Stopwords | Lista estándar de spaCy + poda por `max_df` | La poda por `max_df` elimina las stopwords de dominio (*research*, *aim*, *provide*, *base*… aparecen en más del 40 % de los resúmenes) sin enumerarlas a mano. |
+| Tokens eliminados | No alfabéticos (puntuación, números) y de ≤ 2 caracteres | No aportan información temática. |
+| Lematización / stemming | Lematización (spaCy) | Produce palabras reales, lo que hace interpretables los términos más relevantes de cada clase. Efecto curioso: spaCy lematiza *data* como *datum*. |
+| `min_df` / `max_df` | 3 / 0,25 | Elegidos en validación (ver §5.1). |
+| `ngram_range` | (1, 2) | Elegido en validación: los bigramas mejoran ~0,03 el macro-F1 (*machine learning*, *climate change*…). |
+| `sublinear_tf` | Sí | 1 + log(tf): repetir un término muchas veces no multiplica su peso. |
+| Tamaño del vocabulario | 225.745 términos | Matriz dispersa: solo ~0,6 % de entradas distintas de cero con unigramas. |
+
+Tras el preprocesado, los resúmenes pasan de 265 palabras de media a 156 lemas. El vectorizador se ajusta **solo con el conjunto de entrenamiento**. La lematización se aplica a cada documento de forma independiente, así que hacerla antes de partir los datos no introduce fuga de información.
 
 ### 4.2. Word2Vec
 
@@ -185,11 +190,39 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ### 5.1. Scikit-learn
 
-<!-- TODO (Marco) -->
+Notebook: [`notebooks/02_tfidf_sklearn.ipynb`](notebooks/02_tfidf_sklearn.ipynb). Búsqueda: [`src/sklearn_models.py`](src/sklearn_models.py).
 
-- Algoritmo(s): _TODO (regresión logística, SVM lineal…)_.
-- Búsqueda de hiperparámetros: _TODO (rejilla, rango de `C`, `class_weight`…)_.
-- Resultado en validación por representación: _TODO_.
+**Modelos.** Sobre TF-IDF probamos tres clasificadores:
+- **SVM lineal** (`LinearSVC`): los modelos lineales son la opción natural con vectores dispersos de alta dimensión.
+- **Regresión logística** multinomial (`saga`).
+- **Complement Naive Bayes**: variante de NB pensada para texto con clases desbalanceadas, usada como referencia barata.
+
+**Búsqueda de hiperparámetros.** Todos los modelos se entrenan con train y se evalúan en validación (macro-F1). El test no interviene en ninguna decisión.
+- TF-IDF + SVM, rejilla conjunta de 64 combinaciones (el mejor `C` depende del tamaño del vocabulario):
+  - `ngram_range` ∈ {(1,1), (1,2)}, `min_df` ∈ {3, 10}, `max_df` ∈ {0,25; 0,5}
+  - `C` ∈ {0,1; 0,3; 1; 3}, `class_weight` ∈ {None, balanced}
+- Regresión logística, con el mejor TF-IDF: `C` ∈ {3, 10, 30}, `class_weight = balanced`.
+- Complement NB, con el mejor TF-IDF: `alpha` ∈ {0,03; 0,1; 0,3; 1}.
+
+El modelo final de cada tipo se reentrena con sus mejores hiperparámetros sobre train (no train+val), igual que el resto de modelos del equipo.
+
+![Curva de validación TF-IDF + SVM](figures/tfidf_svc_val_curve.png)
+
+**Resultados en validación (nivel 2)**
+
+| Modelo | Hiperparámetros elegidos | Macro-F1 val | Accuracy val |
+|---|---|---|---|
+| SVM lineal | `C = 1`, `class_weight = balanced` | **0,435** | 0,546 |
+| Regresión logística | `C = 30`, `class_weight = balanced` | 0,398 | 0,542 |
+| Complement NB | `alpha = 0,03` | 0,283 | 0,472 |
+
+**Observaciones**
+- **`class_weight = balanced` es la decisión que más pesa.** El mejor macro-F1 sube de 0,399 a 0,435. La accuracy apenas cambia: se gana en las clases minoritarias sin perder en las grandes.
+- **Bigramas:** el mejor macro-F1 sube de 0,407 (solo unigramas) a 0,435.
+- **Las mejores configuraciones están empatadas.** El IC 95 % por *bootstrap* del macro-F1 en validación es de ±0,027 y las cinco mejores configuraciones están a menos de 0,01 de la primera. `max_df` = 0,25 o 0,5 da prácticamente lo mismo: solo cambia una veintena de términos.
+- **La regresión logística no llegó a converger** con `max_iter = 300` (aviso de scikit-learn), y su mejor `C` está en el borde de la rejilla. Es unas 30 veces más lenta que la SVM con este vocabulario, así que su resultado debe tomarse como orientativo.
+- **Nivel 1 (control):** con el mismo TF-IDF, la SVM (`C = 1`, balanced) obtiene macro-F1 = 0,639 y accuracy = 0,694 en validación.
+- **Interpretación:** entre los términos con más peso de cada clase aparecen nombres literales de conceptos EuroSciVoc (*virtual reality*, *sustainable energy*, *drug discovery*…). Es coherente con la advertencia de que las etiquetas se sugirieron con NLP sobre el mismo texto (§1.3).
 
 ### 5.2. Red neuronal en PyTorch
 
