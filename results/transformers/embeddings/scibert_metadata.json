@@ -1,0 +1,30 @@
+{
+  "formato": 1,
+  "modelo": "allenai/scibert_scivocab_uncased",
+  "revision_modelo": "24f92d32b1bfb0bcaf9ab193ff3ad01e87732fc1",
+  "max_length": 512,
+  "poolings": [
+    "cls_ultima_capa",
+    "mean_sin_especiales_ni_padding"
+  ],
+  "dtype": "float32",
+  "batch_size": 8,
+  "documentos_por_bloque": 1024,
+  "commit_codigo": "069b9c773042c5864821080bef6dcf527c3ef365",
+  "huellas": {
+    "train": "6e959b074a9c164c82616ab49e263974f1ebbcb7dfb4df52000a35cc779a1676",
+    "val": "50cc4781aca96aba93eff6a222ecab076568ee21d93d16655c585091083cbfd5"
+  },
+  "versiones": {
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.24.0"
+  },
+  "revision_tokenizer": "24f92d32b1bfb0bcaf9ab193ff3ad01e87732fc1",
+  "dimension": 768,
+  "padding": "dinamico_por_batch",
+  "padding_side": "right",
+  "truncation_side": "right",
+  "dtype_modelo": "torch.float32"
+}

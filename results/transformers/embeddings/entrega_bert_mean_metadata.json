@@ -1,0 +1,75 @@
+{
+  "formato": 1,
+  "modelo": "google-bert/bert-base-uncased",
+  "revision_modelo": "86b5e0934494bd15c9632b12f734a8a67f723594",
+  "max_length": 512,
+  "dtype": "float32",
+  "batch_size": 8,
+  "documentos_por_bloque": 1024,
+  "commit_codigo": "069b9c773042c5864821080bef6dcf527c3ef365",
+  "huellas": {
+    "train": "6e959b074a9c164c82616ab49e263974f1ebbcb7dfb4df52000a35cc779a1676",
+    "val": "50cc4781aca96aba93eff6a222ecab076568ee21d93d16655c585091083cbfd5"
+  },
+  "versiones": {
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "torch": "2.14.1+cu130",
+    "transformers": "5.24.0"
+  },
+  "revision_tokenizer": "86b5e0934494bd15c9632b12f734a8a67f723594",
+  "dimension": 768,
+  "padding": "dinamico_por_batch",
+  "padding_side": "right",
+  "truncation_side": "right",
+  "dtype_modelo": "torch.float32",
+  "pooling": "mean de ultima capa, excluyendo especiales y padding",
+  "estandarizados": false,
+  "claves_npz": [
+    "projectID",
+    "embeddings"
+  ],
+  "seleccion": {
+    "modelo": "bert",
+    "model_id": "google-bert/bert-base-uncased",
+    "revision": "86b5e0934494bd15c9632b12f734a8a67f723594",
+    "pooling": "mean",
+    "macro_f1_val": 0.27345323767612256,
+    "criterio": "mayor macro-F1 de validación con clasificador fijo",
+    "clasificador_referencia": {
+      "escalado": "StandardScaler ajustado solo con train",
+      "C": 1.0,
+      "class_weight": "balanced",
+      "max_iter": 1000,
+      "solver": "lbfgs"
+    },
+    "superioridad_estadistica_demostrada": false,
+    "test_utilizado_para_seleccionar": false
+  },
+  "archivos": {
+    "bert_train.npz": {
+      "forma_embeddings": [
+        22365,
+        768
+      ],
+      "dtype_projectID": "int64",
+      "sha256": "8c907d65c5c703d19935b700f9dc1cabb54eee1acae4cfc141f2233ea13d54ee"
+    },
+    "bert_val.npz": {
+      "forma_embeddings": [
+        4793,
+        768
+      ],
+      "dtype_projectID": "int64",
+      "sha256": "ad5f132e0514fef486b0a59731734f0e6854d30daadbaa953bebb45894c8c39b"
+    },
+    "bert_test.npz": {
+      "forma_embeddings": [
+        4793,
+        768
+      ],
+      "dtype_projectID": "int64",
+      "sha256": "918ab5fb23578d826f1da98fb0069a4806c931eaa2d1802b3930a00591d245c3"
+    }
+  }
+}

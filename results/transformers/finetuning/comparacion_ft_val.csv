@@ -1,0 +1,3 @@
+experimento,macro_f1_val,checkpoint,segundos_entrenamiento
+FT2_ponderada,0.38704518700712587,/content/drive/MyDrive/CORDIS_Isa/finetuning_bert/FT2_ponderada/checkpoint-2097,1699.2364143480008
+FT1_estandar,0.34869614922417097,/content/drive/MyDrive/CORDIS_Isa/finetuning_bert/FT1_estandar/checkpoint-2097,1709.4914406389998

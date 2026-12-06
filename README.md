@@ -176,13 +176,28 @@ Tras el preprocesado, los resúmenes pasan de 265 palabras de media a 156 lemas.
 
 ### 4.3. Embeddings contextuales (Transformer congelado)
 
-<!-- TODO (Isa) -->
+Notebook: [`04_transformers.ipynb`](notebooks/04_transformers.ipynb). Funciones auxiliares: [`src/contextual_embeddings.py`](src/contextual_embeddings.py).
 
-- **Modelo:** _TODO (p. ej., `bert-base-uncased`, `roberta-base`)_.
-- **Entrada:** texto **sin preprocesar**.
-- **De tokens a documento:** _TODO (token `[CLS]` / *mean pooling* con máscara de atención)_.
-- **Textos largos:** _TODO (truncado a 512 tokens / troceado y promedio)_. Afecta al ~0,1 % de los resúmenes.
-- **Dimensión resultante:** _TODO_. Tiempo de extracción y hardware: _TODO_.
+Comparamos `google-bert/bert-base-uncased` y `allenai/scibert_scivocab_uncased` como extractores congelados. Ambos reciben el `summary` original, sin lematización ni eliminación de stopwords. De su última capa obtenemos dos representaciones de 768 dimensiones: el vector de `[CLS]` y la media de los tokens de contenido, excluyendo padding y tokens especiales. Ambos poolings se calculan en una misma pasada, con el modelo en modo evaluación y sin gradientes.
+
+Las longitudes se midieron sobre train con cada tokenizador. Superaban 512 posiciones el 0,09 % de los documentos con BERT y el 0,06 % con SciBERT; el truncamiento suponía perder aproximadamente el 0,03 % y el 0,02 % del contenido total, respectivamente. Fijamos por ello un máximo de 512 posiciones, incluidos los tokens especiales, con truncamiento y padding dinámico. Esta pequeña pérdida global puede concentrarse en algunos documentos largos.
+
+Seleccionamos la representación mediante una regresión logística fija (`C=1`, `class_weight="balanced"`, `max_iter=1000`), precedida de un `StandardScaler` ajustado solo con train. El criterio fue macro-F1 de validación:
+
+| Modelo congelado | Pooling | Macro-F1 val |
+|---|---|---:|
+| BERT | CLS | 0,2191 |
+| BERT | Mean | **0,2735** |
+| SciBERT | CLS | 0,2252 |
+| SciBERT | Mean | 0,2672 |
+
+![Comparación de embeddings congelados](figures/isa_embeddings_val.png)
+
+Seleccionamos **BERT + mean pooling** por su mayor puntuación observada. La diferencia respecto a SciBERT + mean es pequeña y no demuestra superioridad estadística. Posteriormente ajustamos la regresión logística sobre esa representación: entre ocho combinaciones de `C` y ponderación, ganó `C=0.01`, sin ponderación, con macro-F1 de validación **0,3149**. Todos los ajustes finales terminaron sin avisos de convergencia.
+
+La extracción se realizó en una Tesla T4 de Colab, con batches de 8. Train y validación requirieron aproximadamente 764 s para BERT y 687 s para SciBERT, excluyendo escritura y validación de archivos. Los embeddings seleccionados se entregan en `bert_train.npz`, `bert_val.npz` y `bert_test.npz`, con claves `projectID` y `embeddings`, tipo `float32` y sin estandarizar. Las predicciones de la regresión logística están en `results/preds_bert_mean_logreg_{val,test}.csv`.
+
+Las revisiones de los modelos, la búsqueda y los detalles de ejecución están documentados en [`results/transformers/EXPERIMENTOS.md`](results/transformers/EXPERIMENTOS.md).
 
 ---
 
@@ -235,12 +250,28 @@ El modelo final de cada tipo se reentrena con sus mejores hiperparámetros sobre
 
 ### 5.3. Fine-tuning de un Transformer
 
-<!-- TODO (Isa) -->
+Notebook: [`04_transformers.ipynb`](notebooks/04_transformers.ipynb). Funciones auxiliares: [`src/transformer_finetuning.py`](src/transformer_finetuning.py).
 
-- Modelo base: _TODO_. Biblioteca: Hugging Face Transformers.
-- Hiperparámetros: tasa de aprendizaje, épocas, tamaño de lote, `max_length`, *warmup*.
-- Hardware: GPU gratuita de Google Colab (_TODO: modelo de GPU y tiempo de entrenamiento_).
-- Diferencia con 4.3: aquí **se actualizan los pesos del Transformer** con las etiquetas. En 4.3 el Transformer solo extrae características y sus pesos permanecen congelados.
+Este experimento es independiente de los embeddings congelados: partimos de BERT base uncased, añadimos una cabeza de clasificación de 39 categorías y actualizamos todos sus parámetros. Utilizamos los textos originales y las mismas particiones. Los códigos EuroSciVoc se convierten en índices consecutivos durante el entrenamiento y se recuperan antes de guardar las predicciones.
+
+Comparamos dos entrenamientos independientes: **FT1**, con CrossEntropy estándar, y **FT2**, con CrossEntropy ponderada. Los pesos de clase de FT2 se calculan exclusivamente con train mediante `w_c = N / (39 · n_c)`. En ambos experimentos se suman las pérdidas y se normalizan por el número de ejemplos del lote acumulado.
+
+El protocolo común fue: AdamW, learning rate `2e-5`, weight decay `0.01`, máximo de 3 épocas, batch físico 8, acumulación de 4 batches —batch efectivo habitual de 32—, 210 pasos de warmup y descenso lineal del learning rate. Se utilizaron FP16, longitud máxima 512, padding dinámico y semilla 42. La evaluación y el guardado se realizaron por época, con selección por macro-F1 de validación y early stopping con paciencia de dos evaluaciones.
+
+| Experimento | Mejor época | Accuracy val | Macro-F1 val | Weighted-F1 val |
+|---|---:|---:|---:|---:|
+| FT1: pérdida estándar | 3 | **0,5854** | 0,3487 | **0,5673** |
+| FT2: pérdida ponderada | 3 | 0,4736 | **0,3870** | 0,4781 |
+
+![Curvas del fine-tuning](figures/isa_finetuning_curvas.png)
+
+Seleccionamos **FT2** por su mayor macro-F1 de validación, aunque obtiene menor accuracy. Ambos experimentos mejoraron hasta la última época permitida; estos resultados no demuestran convergencia ni un óptimo global. Las pérdidas estándar y ponderada tienen distinta ponderación y no se comparan directamente para seleccionar el modelo.
+
+Los entrenamientos se ejecutaron en una Tesla T4 de Colab y duraron aproximadamente 28 min 30 s y 28 min 19 s, incluyendo validaciones y guardados de checkpoints. Se verificó la restauración completa de los pesos del checkpoint seleccionado.
+
+Las predicciones finales se guardan en `results/preds_bert_ft_ponderada_{val,test}.csv`, con columnas `projectID`, `y_true`, `y_pred` y códigos EuroSciVoc originales. La evaluación conjunta de test corresponde al notebook 05; test no intervino en ninguna selección.
+
+El protocolo, los historiales por época y la comparación están en [`results/transformers/finetuning/`](results/transformers/finetuning/). Las versiones, revisiones y comprobaciones se detallan en [`EXPERIMENTOS.md`](results/transformers/EXPERIMENTOS.md).
 
 ---
 
@@ -358,7 +389,7 @@ export CORDIS_DATA_DIR=/ruta/a/los/datos   # Linux/macOS
 set CORDIS_DATA_DIR=C:\ruta\a\los\datos    # Windows
 ```
 
-Si no se define, se buscan en la carpeta del notebook.
+Si no se define, los datos se buscan en la raíz del proyecto. El notebook 04 permite indicar otra ubicación mediante la variable `DATOS`.
 
 ### 9.3. Entorno
 
@@ -378,6 +409,21 @@ Los notebooks de Transformers están pensados para ejecutarse en **Google Colab 
 4. `06_extension`.
 
 Semilla global: `RANDOM_STATE = 42`.
+
+### 9.5. Ejecución del notebook 04
+
+El notebook requiere los dos módulos propios de `src/`, los datos originales y los splits comunes. La ruta de los Excel se indica mediante `CORDIS_DATA_DIR` o la variable `DATOS` de su segunda celda.
+
+Por defecto, todos los controles de ejecución están en `False`: se cargan los datos y se muestran los resultados y figuras existentes, sin descargar pesos ni repetir entrenamientos. Para reproducir experimentos, se activan únicamente los controles necesarios de la segunda celda, siguiendo el orden del notebook. FT1 y FT2 tienen celdas independientes. Se recomienda Colab con GPU para la extracción completa y el fine-tuning.
+
+- **Resultados originales:** `results/`, con configuración e historiales en `results/transformers/`.
+- **Nuevas tablas y predicciones:** `results/transformers/reproduccion/`.
+- **Figuras:** `figures/`; `GENERAR_FIGURAS=True` permite regenerarlas con Python y Matplotlib.
+- **Artefactos grandes locales:** embeddings en `data/cache/contextual_embeddings/` y modelos en `models/`. En Colab, las rutas de Drive se configuran en la segunda celda.
+
+Los NPZ y pesos no son necesarios para consultar los resultados guardados, pero sí para ejecutar las etapas que los consumen. En Colab deben estar disponibles también los módulos actualizados: tenerlos en el ordenador local no los copia a la sesión.
+
+Las predicciones siguen el formato común `projectID`, `y_true`, `y_pred`, para que el notebook 05 pueda evaluarlas sin repetir los entrenamientos.
 
 ---
 

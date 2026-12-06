@@ -1,0 +1,74 @@
+{
+  "seleccion": {
+    "experimento": "FT2_ponderada",
+    "modelo_base": "google-bert/bert-base-uncased",
+    "revision_base": "86b5e0934494bd15c9632b12f734a8a67f723594",
+    "checkpoint": "/content/drive/MyDrive/CORDIS_Isa/finetuning_bert/FT2_ponderada/checkpoint-2097",
+    "modelo_guardado": "/content/drive/MyDrive/CORDIS_Isa/finetuning_bert/FT2_ponderada/modelo_seleccionado",
+    "macro_f1_val": 0.38704518700712587,
+    "criterio": "mayor macro-F1 de validacion",
+    "test_utilizado_para_seleccionar": false
+  },
+  "codigos_clases_por_indice": [
+    33,
+    35,
+    37,
+    39,
+    41,
+    43,
+    45,
+    47,
+    49,
+    51,
+    53,
+    57,
+    59,
+    61,
+    63,
+    65,
+    67,
+    69,
+    71,
+    73,
+    75,
+    77,
+    79,
+    81,
+    83,
+    87,
+    89,
+    91,
+    93,
+    97,
+    99,
+    101,
+    103,
+    105,
+    107,
+    109,
+    111,
+    113,
+    115
+  ],
+  "max_length": 512,
+  "padding": "dinamico",
+  "metricas_val": {
+    "accuracy": 0.4736073440433966,
+    "macro_f1": 0.38704518700712587,
+    "weighted_f1": 0.4781278981317097
+  },
+  "estadisticas_inferencia": {
+    "val": {
+      "inferencia_val_runtime": 37.5957,
+      "inferencia_val_samples_per_second": 127.488,
+      "inferencia_val_steps_per_second": 15.959
+    },
+    "test": {
+      "inferencia_test_runtime": 33.3447,
+      "inferencia_test_samples_per_second": 143.741,
+      "inferencia_test_steps_per_second": 17.994
+    }
+  },
+  "checkpoint_restaurado_y_verificado": true,
+  "metricas_test_calculadas": false
+}

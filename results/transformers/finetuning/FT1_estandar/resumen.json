@@ -1,0 +1,15 @@
+{
+  "experimento": "FT1_estandar",
+  "mejor_macro_f1_val": 0.34869614922417097,
+  "mejor_checkpoint": "/content/drive/MyDrive/CORDIS_Isa/finetuning_bert/FT1_estandar/checkpoint-2097",
+  "duracion_entrenamiento_segundos": 1709.4914406389998,
+  "metricas_train": {
+    "train_runtime": 1707.1082,
+    "train_samples_per_second": 39.303,
+    "train_steps_per_second": 1.228,
+    "total_flos": 1.4336249096489886e+16,
+    "train_loss": 1.8612720742359807,
+    "epoch": 3.0
+  },
+  "test_evaluado": false
+}

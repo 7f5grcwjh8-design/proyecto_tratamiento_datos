@@ -1,0 +1,16 @@
+{
+  "experimento": "FT2_ponderada",
+  "mejor_macro_f1_val": 0.38704518700712587,
+  "mejor_checkpoint": "/content/drive/MyDrive/CORDIS_Isa/finetuning_bert/FT2_ponderada/checkpoint-2097",
+  "duracion_entrenamiento_segundos": 1699.2364143480008,
+  "metricas_train": {
+    "train_runtime": 1696.1189,
+    "train_samples_per_second": 39.558,
+    "train_steps_per_second": 1.236,
+    "total_flos": 1.4336249096489886e+16,
+    "train_loss": 2.3701008044940037,
+    "epoch": 3.0
+  },
+  "checkpoint_restaurado_y_verificado": true,
+  "test_evaluado": false
+}

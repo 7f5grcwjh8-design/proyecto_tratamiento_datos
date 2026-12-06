@@ -1,0 +1,17 @@
+{
+  "modelo": "bert",
+  "model_id": "google-bert/bert-base-uncased",
+  "revision": "86b5e0934494bd15c9632b12f734a8a67f723594",
+  "pooling": "mean",
+  "macro_f1_val": 0.27345323767612256,
+  "criterio": "mayor macro-F1 de validación con clasificador fijo",
+  "clasificador_referencia": {
+    "escalado": "StandardScaler ajustado solo con train",
+    "C": 1.0,
+    "class_weight": "balanced",
+    "max_iter": 1000,
+    "solver": "lbfgs"
+  },
+  "superioridad_estadistica_demostrada": false,
+  "test_utilizado_para_seleccionar": false
+}

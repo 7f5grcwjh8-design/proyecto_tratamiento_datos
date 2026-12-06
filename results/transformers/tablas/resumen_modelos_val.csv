@@ -1,0 +1,4 @@
+experimento,accuracy,macro_f1,weighted_f1,fuente
+BERT mean + LR ajustada,0.45128312121844355,0.3149429236112589,0.4424032777377343,results/bert_mean_logreg_metadata.json
+BERT FT1 estándar,0.5854370957646567,0.34869614922417097,0.5672973328669298,results/transformers/finetuning/FT1_estandar/historial.csv
+BERT FT2 ponderada,0.4736073440433966,0.38704518700712587,0.4781278981317097,results/transformers/finetuning/FT2_ponderada/historial.csv
