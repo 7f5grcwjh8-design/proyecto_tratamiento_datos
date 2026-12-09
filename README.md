@@ -429,8 +429,6 @@ El protocolo, los historiales por época y la comparación están en [`results/t
 
 Notebook: [`05_evaluation`](notebooks/05_evaluation.ipynb). Todas las cifras son sobre **test** (4.793 proyectos), que solo se usa aquí. La mejor configuración se elige **por macro-F1 en validación** antes de mirar el test.
 
-<!-- Adri: el notebook 05 recoge automáticamente todos los results/preds_*.csv. Si llegan más modelos (p. ej. MLP sobre Word2Vec o sobre embeddings, o el nivel 1 de Word2Vec/BERT), basta con volver a ejecutarlo y actualizar las tablas de esta sección. -->
-
 ### 6.1. Comparación de representaciones y modelos (nivel 2, test)
 
 | Representación | Modelo | Accuracy | Macro-F1 [IC 95 %] | Weighted-F1 | Macro-F1 val |
@@ -442,33 +440,41 @@ Notebook: [`05_evaluation`](notebooks/05_evaluation.ipynb). Todas las cifras son
 | TF-IDF | Complement NB | 0,470 | 0,273 [0,256–0,293] | 0,449 | 0,283 |
 | TF-IDF | MLP (PyTorch) | 0,505 | 0,367 [0,349–0,392] | 0,502 | 0,389 |
 | Word2Vec | Regresión logística | 0,450 | 0,301 [0,285–0,322] | 0,442 | 0,317 |
-| Word2Vec | MLP (PyTorch) | _no realizado_ | | | |
+| Word2Vec | MLP (PyTorch) | 0,468 | 0,324 [0,307–0,347] | 0,462 | 0,357 |
 | Embeddings contextuales (BERT, *mean pooling*) | Regresión logística | 0,462 | 0,303 [0,288–0,323] | 0,452 | 0,315 |
-| Embeddings contextuales | MLP (PyTorch) | _no realizado_ | | | |
+| Embeddings contextuales (BERT, *mean pooling*) | MLP (PyTorch) | 0,451 | 0,308 [0,288–0,332] | 0,442 | 0,331 |
 | — | BERT con *fine-tuning* (pérdida ponderada) | 0,471 | 0,381 [0,363–0,404] | 0,476 | 0,387 |
 
 ![Comparación de macro-F1](figures/comparison_macro_f1.png)
 
 - **La mejor configuración en validación es TF-IDF + SVM lineal**, y también es la de mayor macro-F1 en test. Pero **no gana a todos**: frente al BERT con *fine-tuning* la diferencia (+0,010) es un **empate** según el bootstrap pareado (§6.3).
-- **Hay tres escalones claros.** Arriba, la SVM, el *fine-tuning*, la regresión logística y el MLP sobre TF-IDF (0,37–0,39). En medio, Word2Vec y los embeddings contextuales congelados, empatados entre sí (≈ 0,30) y unos 0,09 por debajo de la SVM. Abajo, Complement NB (0,27).
-- **Los embeddings congelados no superan a Word2Vec.** Un vector denso de 768 dimensiones, promediado sobre todo el resumen y no adaptado a la tarea, pierde los términos muy específicos que distinguen 39 disciplinas. En cambio, TF-IDF los conserva como columnas individuales. Cuando BERT se ajusta a la tarea (*fine-tuning*), sube de 0,30 a 0,38 y alcanza a TF-IDF, con un coste de cómputo muy superior (≈ 30 min de GPU por entrenamiento, §5.3).
+- **Hay tres escalones claros.** Arriba, la SVM, el *fine-tuning*, la regresión logística y el MLP sobre TF-IDF (0,37–0,39). En medio, los cuatro modelos sobre vectores densos (Word2Vec y embeddings contextuales congelados, con regresión logística o MLP), entre 0,30 y 0,32 y de 0,07 a 0,09 por debajo de la SVM. Abajo, Complement NB (0,27).
+- **La red neuronal ayuda con vectores densos, pero no con TF-IDF.** Sobre Word2Vec, el MLP mejora a la regresión logística (0,324 frente a 0,301; en validación, 0,357 frente a 0,317), y sobre BERT congelado, ligeramente (0,308 frente a 0,303). Con 300–768 dimensiones densas, una capa oculta puede combinar dimensiones de forma no lineal. Con TF-IDF ocurre lo contrario (§6.3).
+- **Los embeddings congelados no superan a Word2Vec.** Un vector denso de 768 dimensiones, promediado sobre todo el resumen y no adaptado a la tarea, pierde los términos muy específicos que distinguen 39 disciplinas. En cambio, TF-IDF los conserva como columnas individuales. Cuando BERT se ajusta a la tarea (*fine-tuning*), sube de 0,30–0,31 a 0,38 y alcanza a TF-IDF, con un coste de cómputo muy superior (≈ 30 min de GPU por entrenamiento, §5.3).
 - **Accuracy frente a macro-F1.** El *fine-tuning* con pérdida ponderada tiene un macro-F1 similar al de la SVM, pero una accuracy 0,06 menor (0,471 frente a 0,532). La pérdida ponderada desplaza predicciones hacia las clases pequeñas, a costa de fallar más en las grandes. En todos los modelos, la accuracy es claramente mayor que el macro-F1: aciertan mucho más en las clases grandes que en las pequeñas (§6.4).
 - **Validación frente a test.** El macro-F1 de la SVM baja de 0,435 en validación a 0,391 en test. Es lo esperable: se eligió por ser la mejor entre 64 combinaciones, así que su resultado en validación es optimista. En el *fine-tuning*, que solo compitió entre dos entrenamientos, la caída es mínima (0,387 → 0,381). A eso se suma la variabilidad de muestreo: el IC 95 % del macro-F1 es de unos ±0,02 (§6.3).
 
 ### 6.2. Nivel 1 frente a nivel 2
 
-¿Cambia el ranking de las tres representaciones al variar la granularidad?
+¿Cambia el ranking de las tres representaciones al variar la granularidad? Para cada representación tomamos su mejor modelo **elegido en validación en cada nivel** (en ambos niveles resulta ser la SVM para TF-IDF y el MLP para Word2Vec y para BERT congelado) y lo evaluamos en test.
 
 | Representación | Macro-F1 nivel 2 [IC 95 %] | Macro-F1 nivel 1 [IC 95 %] | Ranking nivel 2 | Ranking nivel 1 |
 |---|---|---|---|---|
-| TF-IDF (SVM lineal) | 0,391 [0,373–0,416] | 0,627 [0,606–0,647] | 1 | _pendiente_ |
-| Word2Vec (regresión logística) | 0,301 [0,285–0,322] | _pendiente_ | 2 (empate con BERT) | _pendiente_ |
-| Embeddings contextuales (BERT + regresión logística) | 0,303 [0,288–0,323] | _pendiente_ | 2 (empate con Word2Vec) | _pendiente_ |
+| TF-IDF (SVM lineal) | 0,391 [0,373–0,416] | 0,627 [0,606–0,647] | 1 | 1 |
+| Word2Vec (MLP) | 0,324 [0,307–0,347] | 0,592 [0,570–0,613] | 2 (empate con BERT) | 2 |
+| Embeddings contextuales (BERT + MLP) | 0,308 [0,288–0,332] | 0,559 [0,539–0,579] | 2 (empate con Word2Vec) | 3 |
 | Baseline (aleatorio estratificado) | 0,024 [0,021–0,027] | 0,168 [0,158–0,178] | — | — |
 
-<!-- PENDIENTE (Dani/Isa): faltan las predicciones de nivel 1 de Word2Vec y de los embeddings contextuales (results/preds_<modelo>_l1_{val,test}.csv). Con ellas, el notebook 05 completa esta tabla y el ranking. -->
+Diferencias con bootstrap pareado (mismo criterio que en §6.3):
 
-Con 6 clases en lugar de 39 el macro-F1 de TF-IDF sube de 0,39 a 0,63. Parte de la subida es mecánica (hay menos clases entre las que equivocarse y ninguna con muy pocos ejemplos), pero también refleja que muchas confusiones de nivel 2 ocurren dentro de la misma raíz (§6.5): al pasar a nivel 1 dejan de contar como errores.
+| Comparación | Nivel 2 | Nivel 1 |
+|---|---|---|
+| TF-IDF − Word2Vec | +0,067 [+0,050; +0,088] → significativa | +0,035 [+0,016; +0,056] → significativa |
+| Word2Vec − BERT congelado | +0,016 [−0,003; +0,038] → **empate** | +0,033 [+0,016; +0,050] → significativa |
+
+- **El ranking no cambia en lo esencial: TF-IDF es la mejor representación en los dos niveles.** Lo único que cambia es que, en nivel 2, Word2Vec y BERT congelado están empatados, y en nivel 1 Word2Vec queda claramente por delante.
+- **La ventaja de TF-IDF se reduce a la mitad en nivel 1** (de 0,067 a 0,035 sobre Word2Vec). Tiene sentido: distinguir 39 disciplinas exige términos muy específicos, que TF-IDF conserva y el promedio de vectores densos diluye. Para separar 6 grandes áreas basta con el «tema general» del resumen, que los vectores densos sí capturan.
+- **Con 6 clases en lugar de 39 el macro-F1 sube mucho** (TF-IDF, de 0,39 a 0,63). Parte de la subida es mecánica (hay menos clases entre las que equivocarse y ninguna con muy pocos ejemplos), pero también refleja que muchas confusiones de nivel 2 ocurren dentro de la misma raíz (§6.5): al pasar a nivel 1 dejan de contar como errores.
 
 ### 6.3. Significación de las diferencias
 
@@ -481,6 +487,8 @@ Para comparar dos modelos no basta con mirar si sus IC se solapan: ambos se eval
 | BERT con *fine-tuning* (ponderada) | +0,010 [−0,011; +0,033] | **No: empate** |
 | TF-IDF + regresión logística | +0,016 [+0,004; +0,030] | Sí, pero pequeña |
 | TF-IDF + MLP (PyTorch) | +0,024 [+0,011; +0,039] | Sí, pero pequeña |
+| Word2Vec + MLP (PyTorch) | +0,067 [+0,047; +0,087] | Sí |
+| BERT congelado + MLP (PyTorch) | +0,083 [+0,058; +0,109] | Sí |
 | BERT congelado + regresión logística | +0,088 [+0,068; +0,110] | Sí |
 | Word2Vec + regresión logística | +0,090 [+0,071; +0,111] | Sí |
 | TF-IDF + Complement NB | +0,118 [+0,098; +0,140] | Sí |
@@ -488,7 +496,7 @@ Para comparar dos modelos no basta con mirar si sus IC se solapan: ambos se eval
 
 - **TF-IDF + SVM y el *fine-tuning* de BERT están empatados.** No podemos afirmar que uno sea mejor que el otro con este test. Para este problema, el modelo lineal sobre TF-IDF consigue lo mismo que el Transformer ajustado, siendo mucho más barato e interpretable.
 - **Las ventajas sobre la regresión logística y el MLP son reales, pero pequeñas** (0,016–0,024), y hay que matizarlas: la regresión logística no llegó a converger y su mejor `C` estaba en el borde de la rejilla (§5.1). El MLP usa el mismo TF-IDF, así que la capa oculta no aporta nada sobre el modelo lineal. Es habitual en texto con vectores dispersos de muy alta dimensión: un clasificador lineal ya tiene capacidad de sobra.
-- **Word2Vec y los embeddings congelados están empatados entre sí** (sus diferencias con la SVM, 0,088 y 0,090, son prácticamente iguales).
+- **Todos los modelos sobre vectores densos quedan claramente por debajo** (entre 0,067 y 0,090 menos que la SVM). Entre ellos, el mejor Word2Vec y el mejor BERT congelado están empatados en nivel 2 (§6.2).
 
 ### 6.4. Desglose por clase
 
@@ -515,6 +523,8 @@ La matriz está normalizada por filas y agrupa las clases por su raíz de nivel 
 | TF-IDF + MLP (PyTorch) | 49,5 % | 34,2 % | 21,4 % | 54,4 % | 69,0 % |
 | TF-IDF + Complement NB | 53,0 % | 33,8 % | 22,9 % | 50,8 % | 66,2 % |
 | BERT con *fine-tuning* (ponderada) | 52,9 % | 35,0 % | 19,6 % | 47,9 % | 65,0 % |
+| Word2Vec + MLP (PyTorch) | 53,2 % | 34,4 % | 21,9 % | 50,6 % | 66,0 % |
+| BERT congelado + MLP (PyTorch) | 54,9 % | 35,0 % | 21,7 % | 47,3 % | 64,9 % |
 | BERT congelado + regresión logística | 53,8 % | 34,8 % | 22,0 % | 48,2 % | 65,0 % |
 | Word2Vec + regresión logística | 55,0 % | 34,5 % | 22,3 % | 48,2 % | 64,9 % |
 | Baseline (aleatorio estratificado) | 94,2 % | 21,8 % | 21,8 % | 6,4 % | 26,3 % |
@@ -523,7 +533,7 @@ La matriz está normalizada por filas y agrupa las clases por su raíz de nivel 
 - **Pero «no relacionadas» según la taxonomía no significa «no relacionadas» de verdad.** Las confusiones más frecuentes son *biological sciences* → *basic medicine* (41 casos), *computer and information sciences* → *electrical engineering* (37) y *electrical engineering* → *computer and information sciences* (30). Son áreas muy próximas, pero EuroSciVoc las pone bajo raíces distintas (ciencias naturales frente a ciencias médicas, o frente a ingeniería).
 - **¿Ambigüedad de la etiqueta o fallo del modelo?** En el **56 %** de los errores, la clase predicha es **una de las otras categorías de nivel 2 del propio proyecto**, de las descartadas al quedarnos solo con la primera. En test, el 68,8 % de los proyectos tiene más de una categoría de nivel 2. Esos errores no son fallos reales del modelo, sino una consecuencia de convertir el problema en uno de etiqueta única (§1.3).
 - **En total, el 70 % de los errores se explican por la taxonomía o por la etiqueta** (hermana o etiqueta descartada). En el baseline aleatorio solo ocurre en el 26 %.
-- **El patrón se repite en todos los modelos**, con un matiz. Entre el 65 % y el 70 % de los errores de cualquier modelo son hermana o etiqueta descartada, pero en los modelos TF-IDF la etiqueta descartada pesa más (54–56 %) que en los densos: Word2Vec, BERT congelado y *fine-tuning* (48 %). Una posible explicación es que TF-IDF se apoya en términos literales, que coinciden con los nombres de varios conceptos EuroSciVoc del proyecto (§5.1). Así, cuando falla, suele elegir otra de sus etiquetas reales.
+- **El patrón se repite en todos los modelos**, con un matiz. Entre el 65 % y el 70 % de los errores de cualquier modelo son hermana o etiqueta descartada, pero en los modelos TF-IDF la etiqueta descartada pesa más (54–56 %, sin contar Complement NB) que en los densos: Word2Vec, BERT congelado y *fine-tuning* (47–51 %). Una posible explicación es que TF-IDF se apoya en términos literales, que coinciden con los nombres de varios conceptos EuroSciVoc del proyecto (§5.1). Así, cuando falla, suele elegir otra de sus etiquetas reales.
 - **Cota del techo.** Si contamos como acierto predecir *cualquiera* de las categorías de nivel 2 del proyecto, la accuracy de la SVM sube de **0,532 a 0,796** (+0,26). Con el resto de modelos la ganancia es parecida (+0,25 a +0,27; el *fine-tuning* pasa de 0,471 a 0,724). Es una cota optimista (el modelo no tiene por qué haber elegido «bien» entre ellas), pero muestra que buena parte del error medido viene de la etiqueta y no del clasificador.
 
 Ejemplos cualitativos (notebook 05, §5.4): el proyecto *eCAP*, una herramienta software para planificar la red eléctrica, tiene como etiqueta *environmental engineering* y el modelo predice *computer and information sciences*, que es su otra categoría. En cambio, *MIRed Streak* (una cámara de infrarrojo medio para procesos ultrarrápidos) es *chemical sciences* y el modelo predice *physical sciences*: es un error real, aunque comprensible a partir del resumen.
