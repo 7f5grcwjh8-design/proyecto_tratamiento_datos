@@ -8,8 +8,11 @@ Este índice reúne los resultados de clasificación clásica y fine-tuning disp
 |---|---|---|
 | `bert_mean_logreg` | `results/preds_bert_mean_logreg_val.csv` | `results/preds_bert_mean_logreg_test.csv` |
 | `bert_ft_ponderada` | `results/preds_bert_ft_ponderada_val.csv` | `results/preds_bert_ft_ponderada_test.csv` |
+| `bert_mean_logreg_l1` | `results/preds_bert_mean_logreg_l1_val.csv` | `results/preds_bert_mean_logreg_l1_test.csv` |
 
-Cada CSV tiene las columnas `projectID`, `y_true`, `y_pred`, con códigos EuroSciVoc originales de nivel 2. Cada conjunto contiene 4.793 proyectos. Se han contrastado los identificadores con los splits comunes y las etiquetas reales con las predicciones de referencia existentes. Para análisis con otros datos, relacionar siempre por `projectID`, sin asumir coincidencia del orden.
+Cada CSV tiene las columnas `projectID`, `y_true`, `y_pred`, con códigos
+EuroSciVoc originales: nivel 1 para `bert_mean_logreg_l1` y nivel 2 para
+los otros dos modelos. Cada conjunto contiene 4.793 proyectos. Se han contrastado los identificadores con los splits comunes y las etiquetas reales con las predicciones de referencia existentes. Para análisis con otros datos, relacionar siempre por `projectID`, sin asumir coincidencia del orden.
 
 Las métricas de test NO se han calculado en esta parte del trabajo. Adrián puede obtener las métricas e intervalos de confianza mediante `src.metrics`, sin repetir entrenamientos, e integrarlos en el notebook 05. No se debe utilizar test para reajustar la selección de modelos o hiperparámetros.
 
@@ -71,6 +74,14 @@ El notebook 04 permite regenerar estas figuras mediante GENERAR_FIGURAS=True, ut
 
 ## Estado de integración
 
-Los archivos originales proceden del paquete exportado por Isa desde Colab y se incorporaron sin cambiar sus bytes. El notebook 04 ya está unificado en 15 celdas de código y utiliza los módulos propios `src/contextual_embeddings.py` y `src/transformer_finetuning.py`. La configuración común se conserva intacta. Se ha comprobado su ejecución completa en modo consulta, sin repetir los entrenamientos con la refactorización.
+El notebook 04 contiene 16 celdas de código y utiliza los módulos propios
+`src/contextual_embeddings.py` y `src/transformer_finetuning.py`.
+La configuración común se conserva intacta. La nueva sección de nivel 1
+se ha comprobado en modo consulta; el entrenamiento original se ejecutó
+y verificó en Colab.
 
-Los apartados 4.3 y 5.3 y las instrucciones de ejecución del README principal ya están completados. Quedan la evaluación conjunta de test, la integración de resultados del equipo y la coordinación del control de nivel 1. La limpieza final del repositorio se pospone hasta que Adrián termine su parte. Para que el equipo acceda al trabajo mediante GitHub se debe publicar esta rama y acordar su integración; tener los archivos en una copia local no los publica automáticamente.
+Los apartados 4.3 y 5.3 del README principal documentan los experimentos.
+El control de BERT congelado con seis clases ya está completado y sus
+predicciones están disponibles para Adrián. Quedan la evaluación conjunta
+de test, la integración de resultados del equipo y la limpieza final del
+repositorio, pospuesta hasta que Adrián termine su parte.
