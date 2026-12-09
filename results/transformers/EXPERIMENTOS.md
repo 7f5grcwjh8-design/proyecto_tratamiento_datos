@@ -194,6 +194,17 @@ La inferencia final de FT2 tardó 37.5957 s en val y 33.3447 s en test. Son esta
 
 Los NPZ y modelos permanecen como artefactos grandes fuera de esta incorporación a Git. Las rutas /content/drive/... de los JSON son procedencia de Colab; la copia local necesita configurar ubicaciones equivalentes. El código de reproducción, lectura de artefactos y restauración ya está integrado en el notebook 04 y los dos módulos propios. El modo consulta está comprobado de principio a fin; no se han vuelto a ejecutar los experimentos completos con la refactorización. Los controles de ejecución vienen desactivados y las nuevas salidas se separan de los resultados originales.
 
-Adrián realizará la evaluación conjunta de test, intervalos de confianza y análisis de errores. Queda pendiente integrar sus resultados en el informe y coordinar el control de nivel 1 de las representaciones contextuales con Daniel y Adrián. No se afirma que esa comparación de seis clases esté terminada.
+El control de nivel 1 de BERT congelado está completado. Reutiliza los
+embeddings BERT mean y las particiones comunes, con StandardScaler y
+regresión logística (`C=0.01`, class_weight=None), sin una nueva búsqueda
+de hiperparámetros. Converge en 160 iteraciones y 29,64 s. En validación
+obtiene accuracy 0,645316, macro-F1 0,567097 y weighted-F1 0,642357.
+Los dos CSV y `bert_mean_logreg_l1_metadata.json` están en la raíz de
+`results/`. El notebook 04 incluye su reproducción mediante
+`GUARDAR_LOGREG_L1`.
+
+Adrián realizará la evaluación conjunta de test, los intervalos de
+confianza y el análisis de errores. Queda pendiente integrar esos
+resultados en el informe y completar la comparación entre representaciones.
 
 La limpieza global del repositorio, incluida la revisión de los datos brutos versionados, se pospone según el acuerdo del equipo. Este documento no modifica los experimentos de los compañeros ni sustituye la revisión final de requisitos del enunciado.

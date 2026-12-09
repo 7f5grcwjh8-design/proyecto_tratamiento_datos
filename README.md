@@ -197,6 +197,17 @@ Seleccionamos **BERT + mean pooling** por su mayor puntuación observada. La dif
 
 La extracción se realizó en una Tesla T4 de Colab, con batches de 8. Train y validación requirieron aproximadamente 764 s para BERT y 687 s para SciBERT, excluyendo escritura y validación de archivos. Los embeddings seleccionados se entregan en `bert_train.npz`, `bert_val.npz` y `bert_test.npz`, con claves `projectID` y `embeddings`, tipo `float32` y sin estandarizar. Las predicciones de la regresión logística están en `results/preds_bert_mean_logreg_{val,test}.csv`.
 
+Como control de nivel 1, repetimos BERT mean y la misma regresión logística
+seleccionada (`C=0.01`, sin ponderación), cambiando únicamente las etiquetas
+a las seis categorías superiores y manteniendo las particiones comunes.
+En validación obtenemos accuracy **0,6453**, macro-F1 **0,5671** y
+weighted-F1 **0,6424**, sin avisos de convergencia (160 iteraciones).
+Las predicciones están en `results/preds_bert_mean_logreg_l1_{val,test}.csv`
+y la configuración en `results/bert_mean_logreg_l1_metadata.json`.
+El control `GUARDAR_LOGREG_L1` del notebook 04 permite reproducir este
+experimento con los NPZ originales; las nuevas salidas se guardan en
+`results/transformers/reproduccion/nivel1/`. Test se evalúa en el notebook 05.
+
 Las revisiones de los modelos, la búsqueda y los detalles de ejecución están documentados en [`results/transformers/EXPERIMENTOS.md`](results/transformers/EXPERIMENTOS.md).
 
 ---

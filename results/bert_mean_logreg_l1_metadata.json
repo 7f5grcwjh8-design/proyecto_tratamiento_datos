@@ -1,0 +1,66 @@
+{
+  "modelo": "bert_mean_logreg_l1",
+  "nivel": 1,
+  "etiqueta": "label_l1",
+  "clases": [
+    21,
+    23,
+    25,
+    27,
+    29,
+    31
+  ],
+  "modelo_embeddings": "google-bert/bert-base-uncased",
+  "revision_modelo": "86b5e0934494bd15c9632b12f734a8a67f723594",
+  "pooling": "mean de ultima capa, excluyendo especiales y padding",
+  "archivos_embeddings": {
+    "bert_train.npz": {
+      "forma_embeddings": [
+        22365,
+        768
+      ],
+      "dtype_projectID": "int64",
+      "sha256": "8c907d65c5c703d19935b700f9dc1cabb54eee1acae4cfc141f2233ea13d54ee"
+    },
+    "bert_val.npz": {
+      "forma_embeddings": [
+        4793,
+        768
+      ],
+      "dtype_projectID": "int64",
+      "sha256": "ad5f132e0514fef486b0a59731734f0e6854d30daadbaa953bebb45894c8c39b"
+    },
+    "bert_test.npz": {
+      "forma_embeddings": [
+        4793,
+        768
+      ],
+      "dtype_projectID": "int64",
+      "sha256": "918ab5fb23578d826f1da98fb0069a4806c931eaa2d1802b3930a00591d245c3"
+    }
+  },
+  "escalado": "StandardScaler ajustado solo con train",
+  "hiperparametros": {
+    "C": 0.01,
+    "class_weight": null,
+    "solver": "lbfgs",
+    "max_iter": 1000,
+    "random_state": 42
+  },
+  "criterio": "Repetición de la configuración seleccionada en nivel 2",
+  "busqueda_especifica_nivel_1": false,
+  "fit_seconds": 29.6426399259999,
+  "n_iter": 160,
+  "aviso_convergencia": false,
+  "metricas_val": {
+    "accuracy": 0.6453160859586897,
+    "macro_f1": 0.567097413603551,
+    "weighted_f1": 0.6423570591417203
+  },
+  "metricas_test_calculadas": false,
+  "versiones": {
+    "numpy": "2.4.6",
+    "pandas": "2.2.3",
+    "scikit-learn": "1.6.1"
+  }
+}
