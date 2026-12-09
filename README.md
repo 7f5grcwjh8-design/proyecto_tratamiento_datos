@@ -125,6 +125,20 @@ Los términos más frecuentes son genéricos (*project*, *new*, *research*, *bas
 
 ![Nube de palabras](figures/eda_wordcloud.png)
 
+**Ejemplos por clase.** Un proyecto al azar de siete clases de distinto tamaño (de la mayor a la menor):
+
+| Clase (nivel 2) | Proyecto | ¿Encaja el resumen con la etiqueta? |
+|---|---|---|
+| *biological sciences* | DNA DS: almacenamiento de datos digitales en ADN | En parte: es biología molecular aplicada a la informática |
+| *computer and information sciences* | GLIOHAB: imagen multiparamétrica de glioblastomas para decidir el tratamiento | En parte: también es medicina |
+| *physical sciences* | NEXT: núcleos pesados ricos en neutrones | Sí |
+| *social geography* | GEM in-wheel: motor eléctrico integrado en la rueda | No a simple vista: el resumen habla de un motor; la etiqueta viene de la parte de movilidad urbana |
+| *civil engineering* | PASSME: sistemas de aeropuerto para reducir el tiempo de viaje | Sí |
+| *chemical engineering* | CO2LIFE: fijación biomimética de CO₂ | Sí |
+| *other medical sciences* | PyroProf: perfil químico de explosivos para investigación forense | En parte: también es química |
+
+Los ejemplos confirman lo que se vio en §1.3: muchos proyectos son interdisciplinares, y la etiqueta (la primera de sus categorías) no siempre es la que un lector elegiría a partir del resumen. Notebook 00, §4.1.
+
 ---
 
 ## 3. Protocolo experimental
