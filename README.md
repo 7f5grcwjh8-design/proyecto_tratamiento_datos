@@ -169,12 +169,56 @@ Tras el preprocesado, los resúmenes pasan de 265 palabras de media a 156 lemas.
 
 ### 4.2. Word2Vec
 
-<!-- TODO (Dani) -->
+Notebook: [`notebooks/03_word2vec_pytorch.ipynb`](notebooks/03_word2vec_pytorch.ipynb), sección 1.
 
-- **Embeddings:** _entrenados sobre el corpus de entrenamiento / preentrenados (indicar cuáles)_.
-- **Hiperparámetros:** dimensión _TODO_, ventana _TODO_, `min_count` _TODO_, CBOW / skip-gram.
-- **Vector de documento:** media de los embeddings de sus palabras (indicar si se pondera, p. ej., por IDF).
-- **Palabras fuera de vocabulario (OOV):** _TODO (se ignoran / …)_. Porcentaje de tokens OOV: _TODO_.
+- **Embeddings entrenados sobre el corpus**, solo con los 22.365 resúmenes de **train** (3,5 millones de tokens). No usamos vectores preentrenados: el vocabulario es muy técnico (*qubit*, *photovoltaic*, *pertussis*…) y muchos de estos términos faltarían en un modelo general. A cambio, 35.000 resúmenes es un corpus pequeño para estimar buenos embeddings.
+- **Entrada:** los mismos lemas que el TF-IDF (§4.1), sin bigramas.
+- **Hiperparámetros:** `window = 5`, `min_count = 5`, 10 épocas. Vocabulario resultante: 22.787 palabras. La dimensión, el algoritmo (CBOW o skip-gram) y la forma de promediar se eligieron en validación (tabla inferior).
+- **Vector de documento:** media de los embeddings de sus palabras, **ponderada por el IDF** de cada palabra (calculado solo con train). Así los términos específicos pesan más que los genéricos (*project*, *research*), que en una media simple diluyen el vector.
+- **Palabras fuera de vocabulario (OOV):** se ignoran al promediar. Un documento sin ninguna palabra conocida se representa con un vector de ceros.
+
+| Conjunto | Tokens OOV | Documentos sin ningún token útil |
+|---|---|---|
+| Train | 2,59 % | 1 |
+| Validación | 3,58 % | 0 |
+| Test | 3,53 % | 0 |
+
+Las palabras OOV son las que aparecen menos de 5 veces en train. En validación y test hay algo más porque contienen palabras que Word2Vec no ha visto. El único documento vacío es un resumen de una sola palabra (§4.1).
+
+- **Reproducibilidad:** Word2Vec se entrena con un solo hilo (`workers = 1`), semilla fija y una función de hash estable (MD5). Con el `hash()` por defecto de Python, que cambia en cada sesión, los vectores serían distintos en cada ejecución aunque se fije la semilla.
+- **Estandarización:** los vectores se estandarizan (`StandardScaler`, ajustado solo con train) antes de cualquier clasificador.
+
+**Elección de la configuración.** Se entrenaron 4 modelos Word2Vec (dimensión 100 o 300 × CBOW o skip-gram) y, para cada uno, dos formas de promediar. Cada una de las 8 representaciones se evaluó con el mismo clasificador fijo (regresión logística, `C = 1`, `class_weight = balanced`), de modo que las diferencias se deben solo a la representación.
+
+| Dimensión | Algoritmo | Promedio | Macro-F1 val | Accuracy val | Entrenamiento (s) |
+|---|---|---|---|---|---|
+| **300** | **skip-gram** | **ponderado IDF** | **0,288** | **0,386** | 287 |
+| 100 | skip-gram | ponderado IDF | 0,280 | 0,370 | 176 |
+| 300 | CBOW | ponderado IDF | 0,276 | 0,379 | 75 |
+| 300 | skip-gram | simple | 0,274 | 0,373 | 287 |
+| 100 | skip-gram | simple | 0,270 | 0,360 | 176 |
+| 100 | CBOW | ponderado IDF | 0,268 | 0,359 | 45 |
+| 300 | CBOW | simple | 0,265 | 0,364 | 75 |
+| 100 | CBOW | simple | 0,255 | 0,348 | 45 |
+
+Tabla completa: [`results/w2v_config_val_search.csv`](results/w2v_config_val_search.csv).
+
+- **La media ponderada por IDF mejora siempre**, en torno a +0,01 de macro-F1 en las cuatro parejas.
+- **Skip-gram supera a CBOW** con la misma dimensión, a costa de tardar unas 4 veces más.
+- **300 dimensiones superan a 100.**
+- Las diferencias son pequeñas frente a la incertidumbre de validación (IC 95 % ≈ ±0,027, §5.1): las tres mejores configuraciones están a menos de 0,012 entre sí. Elegimos la primera, pero no podemos afirmar que sea mejor que las dos siguientes.
+
+**Comprobación cualitativa.** Las palabras más cercanas (similitud del coseno) muestran que los embeddings capturan relaciones temáticas aprendidas solo de los resúmenes:
+
+| Palabra | Palabras más cercanas |
+|---|---|
+| *vaccine* | vaccination, neutralise, influenza, isolda, pertussis, etec |
+| *solar* | photovoltaic, concentrating, concentrator, hcpv, cpv, sunlight |
+| *quantum* | qip, ultracold, qubit, qed, decoherence, teleportation |
+| *migration* | migratory, migrating, detention, irrm, emigration, cbi |
+| *robot* | humanoid, robotic, hri, dexterous, manipulator, gripper |
+
+Aparecen también siglas de proyectos y organismos (*isolda*, *etec*, *irrm*): el modelo solo conoce este corpus, y aprende como "vecinas" las palabras que se usan juntas en él.
 
 ### 4.3. Embeddings contextuales (Transformer congelado)
 
@@ -243,12 +287,105 @@ El modelo final de cada tipo se reentrena con sus mejores hiperparámetros sobre
 
 ### 5.2. Red neuronal en PyTorch
 
-<!-- TODO (Dani) -->
+Notebook: [`notebooks/03_word2vec_pytorch.ipynb`](notebooks/03_word2vec_pytorch.ipynb), sección 2. Código: [`src/nn_models.py`](src/nn_models.py).
 
-- Arquitectura: _TODO (capas, dimensiones, activaciones, dropout)_.
-- Entrenamiento: optimizador, tasa de aprendizaje, tamaño de lote, épocas, *early stopping* sobre macro-F1 de validación, función de pérdida (¿ponderada por clase?).
+**Arquitectura.** Perceptrón multicapa (MLP) con una capa oculta:
+
+```
+entrada (d) → Linear(d, hidden) → ReLU → Dropout(p) → Linear(hidden, 39) → logits
+```
+
+La salida no lleva *softmax*: la aplica internamente la función de pérdida. Es una red deliberadamente pequeña: con 22.000 ejemplos de entrenamiento, una red más profunda sobreajustaría con facilidad. El mismo código se usa para las tres representaciones, de modo que las filas "MLP (PyTorch)" de §6.1 son comparables entre sí.
+
+**Entrenamiento**
+- **Entrada:** vectores estandarizados (`StandardScaler` ajustado solo con train). Las etiquetas se codifican como enteros 0–38 con un `LabelEncoder` ajustado con train, y las predicciones se devuelven a códigos EuroSciVoc antes de guardarlas.
+- **Optimizador:** Adam, lotes de 256 resúmenes barajados en cada época.
+- **Pérdida:** entropía cruzada, opcionalmente **ponderada por clase** (pesos `balanced` calculados en train, el equivalente a `class_weight = balanced` de scikit-learn).
+- ***Early stopping*:** hasta 50 épocas. Después de cada época se calcula el macro-F1 de validación; si no mejora en 5 épocas seguidas, el entrenamiento para y se recuperan los pesos de la mejor época.
+- **Reproducibilidad:** semilla fija (42) para PyTorch, NumPy y el barajado. Los resultados se repiten exactamente en el mismo ordenador, pero pueden variar ligeramente entre ordenadores por diferencias de redondeo en las operaciones numéricas.
+
+**Búsqueda de hiperparámetros (Word2Vec).** Rejilla de 16 combinaciones, cada una con su propio *early stopping*: `hidden` ∈ {256, 512} × `dropout` ∈ {0,3; 0,5} × tasa de aprendizaje ∈ {0,001; 0,0003} × pérdida ponderada ∈ {sí, no}. Unos 5 minutos en CPU en total. Tabla completa: [`results/w2v_mlp_val_search.csv`](results/w2v_mlp_val_search.csv).
+
+| `hidden` | `dropout` | Tasa de aprendizaje | Pérdida ponderada | Mejor época | Macro-F1 val | Accuracy val |
+|---|---|---|---|---|---|---|
+| **512** | **0,5** | **0,001** | **No** | **30** | **0,357** | **0,479** |
+| 512 | 0,3 | 0,001 | No | 17 | 0,349 | 0,475 |
+| 512 | 0,5 | 0,0003 | Sí | 47 | 0,341 | 0,428 |
+| 512 | 0,3 | 0,0003 | Sí | 30 | 0,335 | 0,423 |
+| 256 | 0,3 | 0,0003 | No | 35 | 0,330 | 0,483 |
+| 512 | 0,5 | 0,001 | Sí | 16 | 0,327 | 0,414 |
+| 256 | 0,5 | 0,001 | No | 17 | 0,327 | 0,481 |
+| 256 | 0,3 | 0,0003 | Sí | 37 | 0,326 | 0,410 |
+| 256 | 0,5 | 0,0003 | No | 42 | 0,326 | 0,479 |
+| 512 | 0,3 | 0,001 | Sí | 9 | 0,326 | 0,413 |
+| 256 | 0,3 | 0,001 | No | 10 | 0,324 | 0,478 |
+| 512 | 0,3 | 0,0003 | No | 15 | 0,323 | 0,478 |
+| 256 | 0,3 | 0,001 | Sí | 9 | 0,322 | 0,406 |
+| 256 | 0,5 | 0,0003 | Sí | 29 | 0,320 | 0,396 |
+| 512 | 0,5 | 0,0003 | No | 15 | 0,320 | 0,479 |
+| 256 | 0,5 | 0,001 | Sí | 9 | 0,313 | 0,390 |
+
+- **512 neuronas funcionan mejor que 256:** las cuatro mejores configuraciones las usan.
+- **Ponderar la pérdida no ayuda con Word2Vec.** Sin ponderar gana en 6 de las 8 parejas, y ponderar baja siempre la accuracy (de ~0,48 a ~0,41), porque la red predice más a menudo las clases pequeñas y se equivoca más en las grandes. Es lo mismo que observamos con la regresión logística sobre Word2Vec (§5.1) y lo contrario que con TF-IDF.
+- **La tasa de aprendizaje baja (0,0003) necesita más épocas** (15–47 frente a 9–30) y no da mejores resultados.
+- **Las diferencias entre las mejores configuraciones son pequeñas** frente a la incertidumbre de validación (±0,027, §5.1).
+
+**Curvas de aprendizaje** de la configuración elegida:
 
 ![Curvas de aprendizaje](figures/mlp_learning_curves.png)
+
+- **Pérdida (izquierda):** la de train baja durante todo el entrenamiento; la de validación alcanza su mínimo hacia la época 10 y después sube lentamente. A partir de ahí la red empieza a sobreajustar: se ajusta cada vez más a train y se vuelve demasiado segura de sus predicciones en validación.
+- **Macro-F1 (derecha):** sube rápidamente hasta la época 10 y después mejora poco y con oscilaciones grandes (por ejemplo, 0,313 → 0,351 → 0,334 → 0,357 entre las épocas 27 y 30). El *early stopping* elige la época 30.
+- **Pérdida y macro-F1 no coinciden:** desde la época 10 la pérdida de validación empeora pero el macro-F1 aún mejora un poco. La pérdida penaliza la confianza excesiva en los errores; el macro-F1 solo mira si la clase predicha es correcta.
+- **Por qué oscila tanto el macro-F1:** en validación hay clases con muy pocos proyectos (una con 1 y tres con 4–5). En una clase de 4 proyectos, acertar uno más cambia su F1 de 0 a ~0,4, y como el macro-F1 promedia las 39 clases por igual, el total se mueve un 1 %. Varias clases así cambiando a la vez explican saltos de 0,03–0,04 entre épocas.
+- **Consecuencia:** el macro-F1 de validación de la época elegida está **sesgado al alza**, porque es el máximo de una curva ruidosa, seleccionado entre 16 redes. La estimación sin sesgo es la de test (§6.1).
+
+**Resultados en validación (nivel 2)**
+
+| Representación | Modelo | Hiperparámetros elegidos | Macro-F1 val | Accuracy val |
+|---|---|---|---|---|
+| Word2Vec | Regresión logística (§5.1) | `C = 0,1`, sin ponderar | 0,317 | 0,458 |
+| Word2Vec | **MLP** | 512 neuronas, `dropout = 0,5`, tasa 0,001, sin ponderar, 30 épocas | **0,357** | 0,479 |
+| TF-IDF | SVM lineal (§5.1) | `C = 1`, `class_weight = balanced` | **0,435** | 0,546 |
+| TF-IDF | MLP | 256 neuronas, `dropout = 0,5`, tasa 0,001, ponderada, 6 épocas | 0,389 | 0,519 |
+| BERT congelado (*mean pooling*) | MLP | 256 neuronas, `dropout = 0,3`, tasa 0,001, sin ponderar, 14 épocas | 0,331 | 0,452 |
+
+Sobre Word2Vec, la red mejora a la regresión logística en unos 0,04 puntos de macro-F1 en validación. Parte de esa ventaja puede deberse al sesgo de selección descrito arriba; la comparación definitiva se hace en test (§6.1). Sobre TF-IDF ocurre lo contrario: la red queda 0,046 por debajo de la SVM lineal (ver abajo). Sobre los embeddings contextuales congelados, la red (0,331) queda ligeramente por debajo de la red sobre Word2Vec (0,357), con una diferencia del orden de la incertidumbre de validación (ver abajo).
+
+**MLP sobre TF-IDF.** Se usa exactamente el mejor TF-IDF del notebook 02 (`min_df = 3`, `max_df = 0,25`, unigramas y bigramas, 225.745 términos), reconstruido ajustándolo solo con train, para que la comparación con la SVM sea justa. No se estandariza: el TF-IDF ya está normalizado por filas.
+
+- **Implementación:** la primera capa tendría 225.745 × 256 ≈ 58 millones de pesos. Con entrada dispersa, `src/nn_models.py` la implementa con `nn.EmbeddingBag` (suma ponderada por los valores TF-IDF de los vectores de los términos presentes), que es la misma operación lineal que `nn.Linear` pero solo calcula y actualiza los pesos de los términos que aparecen en cada lote (optimizador `SparseAdam` para esa capa). Así cada época tarda ~6–15 s en CPU en lugar de más de un minuto.
+- **Búsqueda reducida** por coste: 256 neuronas y tasa de aprendizaje 0,001 fijas; `dropout` ∈ {0,3; 0,5} × pérdida ponderada ∈ {sí, no}. Tabla: [`results/tfidf_mlp_val_search.csv`](results/tfidf_mlp_val_search.csv).
+
+| `dropout` | Pérdida ponderada | Mejor época | Macro-F1 val | Accuracy val |
+|---|---|---|---|---|
+| **0,5** | **Sí** | **6** | **0,389** | **0,519** |
+| 0,3 | Sí | 4 | 0,372 | 0,493 |
+| 0,5 | No | 9 | 0,349 | 0,525 |
+| 0,3 | No | 7 | 0,347 | 0,522 |
+
+- **Sobreajuste muy rápido.** La pérdida de train cae de 3,56 a 0,04 en 11 épocas (la red prácticamente memoriza train), mientras la de validación toca fondo en la época 5 (2,18) y luego sube. La mejor época por macro-F1 es la 6. Con 58 millones de pesos para 22.365 ejemplos, la red tiene capacidad de sobra para memorizar; el *dropout* alto (0,5) ayuda, pero no lo evita. Historial: [`results/tfidf_mlp_history.csv`](results/tfidf_mlp_history.csv).
+- **Con TF-IDF, ponderar la pérdida sí ayuda** (+0,04 de macro-F1), igual que en la SVM de Marco y al contrario que con Word2Vec.
+- **La SVM lineal es mejor opción para TF-IDF** (0,435 frente a 0,389): con vectores dispersos de muy alta dimensión, un modelo lineal bien regularizado generaliza mejor que una red con millones de parámetros, como anticipa el Apéndice A.2 del enunciado.
+
+**MLP sobre embeddings contextuales (BERT congelado).** Embeddings calculados por Isa (§4.3): `google-bert/bert-base-uncased` sin *fine-tuning*, *mean pooling* de la última capa excluyendo *padding* y tokens especiales, hasta 512 tokens, sobre el resumen original (768 dimensiones). Antes de entrenar se comprueban las huellas SHA-256 de los archivos frente a `metadata.json`, que los identificadores coinciden con la partición común y que no hay valores no finitos; las etiquetas se asocian por `projectID`, respetando el orden de los vectores. Se estandarizan con un `StandardScaler` ajustado solo con train y se aplica la misma búsqueda de 16 configuraciones que con Word2Vec. Tabla: [`results/ctx_mlp_val_search.csv`](results/ctx_mlp_val_search.csv).
+
+| `hidden` | `dropout` | Tasa de aprendizaje | Pérdida ponderada | Mejor época | Macro-F1 val | Accuracy val |
+|---|---|---|---|---|---|---|
+| **256** | **0,3** | **0,001** | **No** | **14** | **0,331** | **0,452** |
+| 512 | 0,5 | 0,001 | No | 16 | 0,331 | 0,458 |
+| 512 | 0,3 | 0,001 | Sí | 18 | 0,331 | 0,419 |
+| 512 | 0,5 | 0,001 | Sí | 30 | 0,328 | 0,415 |
+| 512 | 0,3 | 0,0003 | Sí | 27 | 0,327 | 0,416 |
+| … | | | | | | |
+| 256 | 0,3 | 0,0003 | Sí | 9 | 0,296 | 0,375 |
+
+- **Las tres mejores configuraciones están empatadas** (0,3313, 0,3311 y 0,3307): la elección entre ellas es arbitraria dentro del ruido de validación.
+- **La tasa de aprendizaje 0,001 funciona mejor** que 0,0003: las cuatro mejores la usan.
+- **Ponderar la pérdida no tiene un efecto claro** con BERT: gana en 4 de las 8 parejas y pierde en las otras 4, aunque, como siempre, baja la accuracy (de ~0,45 a ~0,41).
+
+- **BERT congelado no mejora a Word2Vec:** 0,331 frente a 0,357 en nivel 2, una diferencia del orden de la incertidumbre de validación (±0,027), y prácticamente un empate en nivel 1 (0,594 frente a 0,593). Con el clasificador fijo de referencia ocurría lo mismo (0,273 frente a 0,288). Un modelo de 110 millones de parámetros preentrenado con texto general, usado como extractor sin *fine-tuning*, no captura mejor estas categorías que unos vectores entrenados con el propio corpus. El *mean pooling* de 512 tokens también promedia y diluye el contenido, como la media de Word2Vec.
+- La comparación relevante para BERT es con el *fine-tuning* (§5.3), en el que los pesos del Transformer sí se adaptan a las etiquetas.
 
 ### 5.3. Fine-tuning de un Transformer
 
@@ -555,7 +692,7 @@ Las predicciones siguen el formato común `projectID`, `y_true`, `y_pred`, para 
 | Miembro | Contribución principal |
 |---|---|
 | Marco | Construcción de la etiqueta y partición común; preprocesado y TF-IDF; modelos de Scikit-learn |
-| Dani | Word2Vec; red neuronal en PyTorch; repetición con el nivel 1 |
+| Dani | Representación Word2Vec (entrenamiento, elección de configuración en validación, tratamiento de OOV); Word2Vec + regresión logística; red neuronal en PyTorch (`src/nn_models.py`, con primera capa dispersa para TF-IDF) y su aplicación a TF-IDF, Word2Vec y los embeddings de BERT; repetición con nivel 1 de Word2Vec y BERT |
 | Isa | Embeddings contextuales (Transformer congelado); fine-tuning con Hugging Face |
 | Adri | Análisis exploratorio; módulo de métricas e intervalos de confianza; análisis de errores; extensión; integración del README |
 
@@ -566,4 +703,7 @@ Las predicciones siguen el formato común `projectID`, `y_true`, `y_pred`, para 
 - CORDIS – EU research projects under Horizon 2020: <https://data.europa.eu/data/datasets/cordish2020projects>
 - EuroSciVoc – European Science Vocabulary: <https://op.europa.eu/en/web/eu-vocabularies/euroscivoc>
 - Bibliotecas: scikit-learn, PyTorch, Hugging Face Transformers, Gensim, spaCy, pandas, matplotlib, seaborn, wordcloud.
+- Mikolov, T., Chen, K., Corrado, G. y Dean, J. (2013). *Efficient Estimation of Word Representations in Vector Space*. arXiv:1301.3781. (Word2Vec: CBOW y skip-gram.)
+- Řehůřek, R. y Sojka, P. (2010). *Software Framework for Topic Modelling with Large Corpora*. LREC Workshop on New Challenges for NLP Frameworks. (Gensim, usado para entrenar Word2Vec.)
+- El código de las secciones 1 y 2 del notebook 03 y `src/nn_models.py` se escribió con ayuda de un asistente de IA (Claude, Anthropic) y fue revisado y ejecutado por el equipo.
 - _TODO: indicar aquí cualquier fragmento de código externo o material de terceros que se haya utilizado, con su fuente._
