@@ -18,3 +18,6 @@ models/
 # Basura de macOS
 __MACOSX/
 .DS_Store
+
+# Datos originales (se leen desde una carpeta local, ver README §9)
+*.xlsx
