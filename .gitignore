@@ -21,3 +21,10 @@ __MACOSX/
 
 # Datos originales (se leen desde una carpeta local, ver README §9)
 *.xlsx
+
+# Presentaciones y documentos de Word (entregas, no forman parte del repositorio)
+*.ppt
+*.pptx
+*.doc
+*.docx
+~$*
