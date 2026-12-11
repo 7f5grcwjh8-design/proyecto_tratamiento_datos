@@ -695,10 +695,13 @@ Los notebooks de Transformers están pensados para ejecutarse en **Google Colab 
 ### 9.4. Orden de ejecución
 
 0. `00_eda` (opcional, independiente del resto): análisis exploratorio y figuras de la sección 2.
-1. `01_target_and_split`: construye la etiqueta y guarda los índices de la partición.
-2. `02`–`04`: generan las representaciones y entrenan los modelos.
-3. `05_evaluation`: evalúa sobre test y genera las tablas y figuras de la sección 6.
-4. `06_extension`: extensión de la sección 7.
+1. `01_target_and_split`: construye la etiqueta y guarda los índices de la partición. **No hace falta ejecutarlo:** la partición común ya está en `data/splits/`. Si se ejecuta, la celda de la partición se detiene con `FileExistsError` a propósito, para no sobrescribirla (`make_splits(..., overwrite=False)` en `src/splits.py`).
+2. `02_tfidf_sklearn`: TF-IDF y modelos de scikit-learn.
+3. `04_transformers`: embeddings congelados de BERT y *fine-tuning* (ver §9.5). Va **antes** que el 03, porque el 03 usa sus embeddings.
+4. Copiar los embeddings de BERT a la carpeta donde los busca el 03: el contenido de `data/cache/contextual_embeddings/entrega_bert_mean/` (`bert_train.npz`, `bert_val.npz`, `bert_test.npz` y `metadata.json`) va a `data/cache/bert/`.
+5. `03_word2vec_pytorch`: Word2Vec y redes neuronales en PyTorch (sobre TF-IDF, Word2Vec y BERT congelado).
+6. `05_evaluation`: evalúa sobre test y genera las tablas y figuras de la sección 6.
+7. `06_extension`: extensión de la sección 7.
 
 **Formato de predicciones.** Cada modelo de `02`–`04` guarda sus predicciones de **validación y test** con:
 
