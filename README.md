@@ -393,7 +393,7 @@ Sobre Word2Vec, la red mejora a la regresión logística en unos 0,04 puntos de 
 - **Con TF-IDF, ponderar la pérdida sí ayuda** (+0,04 de macro-F1), igual que en la SVM de Marco y al contrario que con Word2Vec.
 - **La SVM lineal es mejor opción para TF-IDF** (0,435 frente a 0,389): con vectores dispersos de muy alta dimensión, un modelo lineal bien regularizado generaliza mejor que una red con millones de parámetros, como anticipa el Apéndice A.2 del enunciado.
 
-**MLP sobre embeddings contextuales (BERT sin ajustar).** Embeddings calculados por Isa (§4.3): `google-bert/bert-base-uncased` sin *fine-tuning*, *mean pooling* de la última capa excluyendo *padding* y tokens especiales, hasta 512 tokens, sobre el resumen original (768 dimensiones). Antes de entrenar se comprueban las huellas SHA-256 de los archivos frente a `metadata.json`, que los identificadores coinciden con la partición común y que no hay valores no finitos; las etiquetas se asocian por `projectID`, respetando el orden de los vectores. Se estandarizan con un `StandardScaler` ajustado solo con train y se aplica la misma búsqueda de 16 configuraciones que con Word2Vec. Tabla: [`results/ctx_mlp_val_search.csv`](results/ctx_mlp_val_search.csv).
+**MLP sobre embeddings contextuales (BERT sin ajustar).** Embeddings calculados por Isabel (§4.3): `google-bert/bert-base-uncased` sin *fine-tuning*, *mean pooling* de la última capa excluyendo *padding* y tokens especiales, hasta 512 tokens, sobre el resumen original (768 dimensiones). Antes de entrenar se comprueban las huellas SHA-256 de los archivos frente a `metadata.json`, que los identificadores coinciden con la partición común y que no hay valores no finitos; las etiquetas se asocian por `projectID`, respetando el orden de los vectores. Se estandarizan con un `StandardScaler` ajustado solo con train y se aplica la misma búsqueda de 16 configuraciones que con Word2Vec. Tabla: [`results/ctx_mlp_val_search.csv`](results/ctx_mlp_val_search.csv).
 
 | `hidden` | `dropout` | Tasa de aprendizaje | Pérdida ponderada | Mejor época | Macro-F1 val | Accuracy val |
 |---|---|---|---|---|---|---|
@@ -738,9 +738,9 @@ Las predicciones siguen el formato común `projectID`, `y_true`, `y_pred`, para 
 | Miembro | Contribución principal |
 |---|---|
 | Marco | Construcción de la etiqueta y partición común; preprocesado y TF-IDF; modelos de Scikit-learn |
-| Dani | Representación Word2Vec (entrenamiento, elección de configuración en validación, tratamiento de OOV); Word2Vec + regresión logística; red neuronal en PyTorch (`src/nn_models.py`, con primera capa dispersa para TF-IDF) y su aplicación a TF-IDF, Word2Vec y los embeddings de BERT; repetición con nivel 1 de Word2Vec y BERT |
-| Isa | Embeddings contextuales (Transformer sin ajustar); fine-tuning con Hugging Face |
-| Adri | Análisis exploratorio; módulo de métricas e intervalos de confianza; análisis de errores; extensión; integración del README |
+| Daniel | Representación Word2Vec (entrenamiento, elección de configuración en validación, tratamiento de OOV); Word2Vec + regresión logística; red neuronal en PyTorch (`src/nn_models.py`, con primera capa dispersa para TF-IDF) y su aplicación a TF-IDF, Word2Vec y los embeddings de BERT; repetición con nivel 1 de Word2Vec y BERT |
+| Isabel | Embeddings contextuales (Transformer sin ajustar); fine-tuning con Hugging Face |
+| Adrián | Análisis exploratorio; módulo de métricas e intervalos de confianza; análisis de errores; extensión; integración del README |
 
 ---
 
