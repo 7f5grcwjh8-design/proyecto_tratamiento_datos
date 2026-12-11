@@ -41,14 +41,13 @@ El conjunto `projects.xlsx` contiene **35.378 proyectos H2020** y 19 variables, 
 
 `SciVocCodes.xlsx` contiene la jerarquía EuroSciVoc: más de mil conceptos en un máximo de seis niveles, que cuelgan de siete raíces.
 
-> `projects.xlsx` **no se sube al repositorio**. El código lo lee desde una ruta local (ver [sección 9](#9-reproducibilidad)).
 
 ### 1.2. Construcción de la variable objetivo
 
 Seguimos el criterio fijado en el enunciado:
 
-1. Para cada código EuroSciVoc de un proyecto, recorremos la jerarquía hacia arriba hasta su ancestro de **nivel 2**. Los códigos que no alcanzan el nivel 2 se descartan.
-2. **Una etiqueta por proyecto:** se toma la primera categoría para la que se obtiene un ancestro válido de nivel 2.
+1. A cada código EuroSciVoc de un proyecto le asignamos su **etiqueta de nivel 2**: subimos por la jerarquía hasta la categoría de nivel 2 de la que cuelga. Los códigos que no llegan al nivel 2 se descartan.
+2. **Una etiqueta por proyecto:** se toma la primera categoría que tiene una etiqueta válida de nivel 2.
 3. Se descartan los proyectos sin ninguna categoría válida.
 
 En la práctica, el punto 2 se implementa tomando **el primer código EuroSciVoc** de cada proyecto y descartando el proyecto si ese código no alcanza el nivel 2. Si en su lugar se recorrieran todos los códigos hasta encontrar uno válido, se conservarían 31 proyectos más (31.982, 90,40 %). Elegimos la primera interpretación porque es la que reproduce exactamente el punto de control del enunciado.
@@ -62,7 +61,7 @@ Pasar de multietiqueta a etiqueta única es una decisión de modelado que condic
 | | Nivel 2 | Nivel 1 |
 |---|---|---|
 | Proyectos inequívocos (todos sus términos en la misma clase) | 32,2 % | 47,2 % |
-| Etiquetas que cambiarían con la regla de la mayoría | 12,1 % | 11,5 % |
+| Proyectos cuya etiqueta cambiaría si se eligiera la categoría que más se repite entre sus términos (en vez de la primera) | 12,1 % | 11,5 % |
 
 Por tanto **existe un techo**: buena parte de los desacuerdos entre clasificador y etiqueta se deben a haber elegido arbitrariamente una de las varias áreas reales del proyecto. Además, las etiquetas se sugirieron con herramientas automáticas de NLP aplicadas al mismo texto que usamos como entrada, así que una puntuación muy alta debe interpretarse con cautela.
 
@@ -79,7 +78,7 @@ Notebook: [`00_eda.ipynb`](notebooks/00_eda.ipynb).
 - En `publicationID`/`patentID`, un nulo significa *ninguna publicación/patente*, no un dato ausente.
 - Calidad de datos: 25 resúmenes duplicados, 28 resúmenes con menos de 20 palabras y una celda de `publicationID` truncada por el límite de caracteres de Excel. Con la partición común, solo 6 resúmenes de test (0,1 %) aparecen también en train, así que la fuga por duplicados es despreciable.
 
-### 2.2. Distribución de clases y desbalance
+### 2.2. Distribución de clases
 
 ![Distribución de clases de nivel 2](figures/eda_class_distribution.png)
 
@@ -94,7 +93,10 @@ Notebook: [`00_eda.ipynb`](notebooks/00_eda.ipynb).
 | Clases con < 100 ejemplos | 7 | 0 |
 | Clases con < 1 % de los datos | 19 | 0 |
 
-El desbalance es fuerte. Por eso usamos una **partición estratificada** y medimos con **macro-F1** y desglose por clase.
+**Las clases están muy desequilibradas.** La mayor (*biological sciences*) reúne 3.462 proyectos, el 10,8 % del total, y la menor (*other medical sciences*) solo 9, el 0,03 %: unas 385 veces menos. La mitad de las clases (19 de 39) tiene menos del 1 % de los proyectos. Por eso:
+
+- al repartir los proyectos entre train, validación y test, cada conjunto **mantiene la misma proporción de cada clase** que el total (§3);
+- medimos con **macro-F1**, que da el mismo peso a todas las clases, y con el desglose por clase.
 
 ### 2.3. Modelo de referencia (*baseline*)
 
@@ -119,7 +121,7 @@ Todos los modelos posteriores deben superar claramente estos valores.
 
 ### 2.5. Análisis preliminar del texto
 
-Los términos más frecuentes son genéricos (*project*, *new*, *research*, *based*, *data*…). Se comportan como **stopwords de dominio**: 15 términos aparecen en más del 25 % de los documentos. En cambio, los términos característicos de cada clase son muy específicos, lo que sugiere que TF-IDF con poda por `max_df` debería funcionar bien.
+Los términos más frecuentes son genéricos (*project*, *new*, *research*, *based*, *data*…). Se comportan como **stopwords de dominio**: 15 términos aparecen en más del 25 % de los documentos. En cambio, los términos característicos de cada clase son muy específicos, lo que sugiere que TF-IDF debería funcionar bien si se eliminan las palabras que aparecen en demasiados resúmenes (parámetro `max_df`).
 
 ![Nube de palabras](figures/eda_wordcloud.png)
 
@@ -141,7 +143,7 @@ Los ejemplos confirman lo que se vio en §1.3: muchos proyectos son interdiscipl
 
 ## 3. Protocolo experimental
 
-- **Partición:** train / validación / test (70 / 15 / 15) **estratificada por la etiqueta de nivel 2**, con semilla fija (`RANDOM_STATE = 42`). Los índices se guardan en `data/splits/` para que **todos los experimentos usen exactamente los mismos conjuntos**.
+- **Partición:** train / validación / test (70 / 15 / 15), con **la misma proporción de cada clase de nivel 2 en los tres conjuntos** que en el total, y con semilla fija (`RANDOM_STATE = 42`). Los índices se guardan en `data/splits/` para que **todos los experimentos usen exactamente los mismos conjuntos**.
 
 | Conjunto | Nº proyectos | % |
 |---|---|---|
@@ -149,12 +151,12 @@ Los ejemplos confirman lo que se vio en §1.3: muchos proyectos son interdiscipl
 | Validación | 4.793 | 15,0 % |
 | Test | 4.793 | 15,0 % |
 
-Las 39 clases están presentes en los tres conjuntos. Al estratificar por nivel 2 también queda bien repartido el nivel 1, porque cada clase de nivel 2 cuelga de una única raíz.
+Las 39 clases están presentes en los tres conjuntos. Al mantener las proporciones del nivel 2 también queda bien repartido el nivel 1, porque cada clase de nivel 2 cuelga de una única raíz.
 
 - **Selección de hiperparámetros:** solo con el conjunto de validación (o validación cruzada sobre train). El test se usa **una única vez**, para la evaluación final.
 - **Ajustes solo con train:** el vocabulario TF-IDF, los embeddings Word2Vec (si se entrenan) y cualquier escalado se ajustan exclusivamente con el conjunto de entrenamiento.
-- **Métricas:** accuracy, **macro-F1** (métrica principal, por el desbalance), weighted-F1 y desglose por clase (precisión, *recall* y F1).
-- **Incertidumbre:** intervalos de confianza al 95 % por *bootstrap* percentil (1.000 réplicas, remuestreando los proyectos del test con reemplazo). Para comparar dos modelos usamos un **bootstrap pareado**: en cada réplica se remuestrean los mismos proyectos para ambos modelos y se calcula la diferencia de macro-F1. La diferencia es significativa si su IC 95 % no contiene el 0. Este criterio es más adecuado que comprobar si los dos IC individuales se solapan, porque ambos modelos aciertan y fallan en muchos proyectos comunes. Solo interpretamos las diferencias significativas (ver [6.3](#63-significación-de-las-diferencias)). Implementación: [`src/metrics.py`](src/metrics.py).
+- **Métricas:** accuracy, **macro-F1** (métrica principal, porque las clases están muy desequilibradas), weighted-F1 y desglose por clase (precisión, *recall* y F1).
+- **Incertidumbre:** cada métrica se da con un **intervalo de confianza al 95 % calculado por *bootstrap***. El test tiene 4.793 proyectos; con otros 4.793 la métrica saldría algo distinta, y el intervalo mide cuánto. Como no tenemos más datos, el *bootstrap* los simula: se generan 1.000 conjuntos de test nuevos, cada uno sacando al azar 4.793 proyectos del test original **con reemplazo** (un mismo proyecto puede salir varias veces y otro ninguna), y se calcula la métrica en cada uno. El intervalo va del percentil 2,5 al 97,5 de esos 1.000 valores, es decir, deja fuera el 2,5 % más bajo y el 2,5 % más alto (por eso se llama *bootstrap percentil*). Para comparar dos modelos usamos un **bootstrap pareado**: en cada réplica se remuestrean los mismos proyectos para ambos modelos y se calcula la diferencia de macro-F1. La diferencia es significativa si su IC 95 % no contiene el 0. Este criterio es más adecuado que comprobar si los dos IC individuales se solapan, porque ambos modelos aciertan y fallan en muchos proyectos comunes. Solo interpretamos las diferencias significativas (ver [6.3](#63-son-significativas-las-diferencias)). Implementación: [`src/metrics.py`](src/metrics.py).
 - **Una sola evaluación común:** cada modelo guarda sus predicciones de validación y test en `results/preds_<modelo>_<split>.csv` ([`src/results.py`](src/results.py)). El notebook [`05_evaluation`](notebooks/05_evaluation.ipynb) las evalúa todas con el mismo código, elige la mejor configuración **por macro-F1 en validación** y solo entonces mira el test.
 
 ---
@@ -169,7 +171,7 @@ Notebook: [`notebooks/02_tfidf_sklearn.ipynb`](notebooks/02_tfidf_sklearn.ipynb)
 |---|---|---|
 | Tokenización | spaCy `en_core_web_sm` (sin *parser* ni NER) | Gestiona guiones y acrónimos mejor que una expresión regular. *Parser* y NER no se usan. |
 | Minúsculas | Sí | Reduce el vocabulario. La pérdida de distinciones como *US*/*us* es irrelevante para la temática. |
-| Stopwords | Lista estándar de spaCy + poda por `max_df` | La poda por `max_df` elimina las stopwords de dominio (*research*, *aim*, *provide*, *base*… aparecen en más del 40 % de los resúmenes) sin enumerarlas a mano. |
+| Stopwords | Lista estándar de spaCy + eliminar los términos que aparecen en demasiados resúmenes (`max_df`) | Así se quitan las stopwords de dominio (*research*, *aim*, *provide*, *base*… aparecen en más del 40 % de los resúmenes) sin enumerarlas a mano. |
 | Tokens eliminados | No alfabéticos (puntuación, números) y de ≤ 2 caracteres | No aportan información temática. |
 | Lematización / stemming | Lematización (spaCy) | Produce palabras reales, lo que hace interpretables los términos más relevantes de cada clase. Efecto curioso: spaCy lematiza *data* como *datum*. |
 | `min_df` / `max_df` | 3 / 0,25 | Elegidos en validación (ver §5.1). |
@@ -232,24 +234,24 @@ Tabla completa: [`results/w2v_config_val_search.csv`](results/w2v_config_val_sea
 
 Aparecen también siglas de proyectos y organismos (*isolda*, *etec*, *irrm*): el modelo solo conoce este corpus, y aprende como "vecinas" las palabras que se usan juntas en él.
 
-### 4.3. Embeddings contextuales (Transformer congelado)
+### 4.3. Embeddings contextuales (Transformer sin ajustar)
 
 Notebook: [`04_transformers.ipynb`](notebooks/04_transformers.ipynb). Funciones auxiliares: [`src/contextual_embeddings.py`](src/contextual_embeddings.py).
 
-Comparamos `google-bert/bert-base-uncased` y `allenai/scibert_scivocab_uncased` como extractores congelados. Ambos reciben el `summary` original, sin lematización ni eliminación de stopwords. De su última capa obtenemos dos representaciones de 768 dimensiones: el vector de `[CLS]` y la media de los tokens de contenido, excluyendo padding y tokens especiales. Ambos poolings se calculan en una misma pasada, con el modelo en modo evaluación y sin gradientes.
+Comparamos `google-bert/bert-base-uncased` y `allenai/scibert_scivocab_uncased` como extractores sin ajustar: sus pesos no se modifican, solo se usan para obtener los vectores. Ambos reciben el `summary` original, sin lematización ni eliminación de stopwords. De su última capa obtenemos dos representaciones de 768 dimensiones: el vector de `[CLS]` y la media de los tokens de contenido, excluyendo padding y tokens especiales. Ambos poolings se calculan en una misma pasada, con el modelo en modo evaluación y sin gradientes.
 
 Las longitudes se midieron sobre train con cada tokenizador. Superaban 512 posiciones el 0,09 % de los documentos con BERT y el 0,06 % con SciBERT; el truncamiento suponía perder aproximadamente el 0,03 % y el 0,02 % del contenido total, respectivamente. Fijamos por ello un máximo de 512 posiciones, incluidos los tokens especiales, con truncamiento y padding dinámico. Esta pequeña pérdida global puede concentrarse en algunos documentos largos.
 
 Seleccionamos la representación mediante una regresión logística fija (`C=1`, `class_weight="balanced"`, `max_iter=1000`), precedida de un `StandardScaler` ajustado solo con train. El criterio fue macro-F1 de validación:
 
-| Modelo congelado | Pooling | Macro-F1 val |
+| Modelo (sin ajustar) | Pooling | Macro-F1 val |
 |---|---|---:|
 | BERT | CLS | 0,2191 |
 | BERT | Mean | **0,2735** |
 | SciBERT | CLS | 0,2252 |
 | SciBERT | Mean | 0,2672 |
 
-![Comparación de embeddings congelados](figures/isa_embeddings_val.png)
+![Comparación de embeddings sin ajustar](figures/isa_embeddings_val.png)
 
 Seleccionamos **BERT + mean pooling** por su mayor puntuación observada. La diferencia respecto a SciBERT + mean es pequeña y no demuestra superioridad estadística. Posteriormente ajustamos la regresión logística sobre esa representación: entre ocho combinaciones de `C` y ponderación, ganó `C=0.01`, sin ponderación, con macro-F1 de validación **0,3149**. Todos los ajustes finales terminaron sin avisos de convergencia.
 
@@ -279,7 +281,7 @@ Notebook: [`notebooks/02_tfidf_sklearn.ipynb`](notebooks/02_tfidf_sklearn.ipynb)
 **Modelos.** Sobre TF-IDF probamos tres clasificadores:
 - **SVM lineal** (`LinearSVC`): los modelos lineales son la opción natural con vectores dispersos de alta dimensión.
 - **Regresión logística** multinomial (`saga`).
-- **Complement Naive Bayes**: variante de NB pensada para texto con clases desbalanceadas, usada como referencia barata.
+- **Complement Naive Bayes**: variante de NB pensada para texto con clases desequilibradas, usada como referencia barata.
 
 **Búsqueda de hiperparámetros.** Todos los modelos se entrenan con train y se evalúan en validación (macro-F1). El test no interviene en ninguna decisión.
 - TF-IDF + SVM, rejilla conjunta de 64 combinaciones (el mejor `C` depende del tamaño del vocabulario):
@@ -371,9 +373,9 @@ La salida no lleva *softmax*: la aplica internamente la función de pérdida. Es
 | Word2Vec | **MLP** | 512 neuronas, `dropout = 0,5`, tasa 0,001, sin ponderar, 30 épocas | **0,357** | 0,479 |
 | TF-IDF | SVM lineal (§5.1) | `C = 1`, `class_weight = balanced` | **0,435** | 0,546 |
 | TF-IDF | MLP | 256 neuronas, `dropout = 0,5`, tasa 0,001, ponderada, 6 épocas | 0,389 | 0,519 |
-| BERT congelado (*mean pooling*) | MLP | 256 neuronas, `dropout = 0,3`, tasa 0,001, sin ponderar, 14 épocas | 0,331 | 0,452 |
+| BERT sin ajustar (*mean pooling*) | MLP | 256 neuronas, `dropout = 0,3`, tasa 0,001, sin ponderar, 14 épocas | 0,331 | 0,452 |
 
-Sobre Word2Vec, la red mejora a la regresión logística en unos 0,04 puntos de macro-F1 en validación. Parte de esa ventaja puede deberse al sesgo de selección descrito arriba; la comparación definitiva se hace en test (§6.1). Sobre TF-IDF ocurre lo contrario: la red queda 0,046 por debajo de la SVM lineal (ver abajo). Sobre los embeddings contextuales congelados, la red (0,331) queda ligeramente por debajo de la red sobre Word2Vec (0,357), con una diferencia del orden de la incertidumbre de validación (ver abajo).
+Sobre Word2Vec, la red mejora a la regresión logística en unos 0,04 puntos de macro-F1 en validación. Parte de esa ventaja puede deberse al sesgo de selección descrito arriba; la comparación definitiva se hace en test (§6.1). Sobre TF-IDF ocurre lo contrario: la red queda 0,046 por debajo de la SVM lineal (ver abajo). Sobre los embeddings contextuales sin ajustar, la red (0,331) queda ligeramente por debajo de la red sobre Word2Vec (0,357), con una diferencia del orden de la incertidumbre de validación (ver abajo).
 
 **MLP sobre TF-IDF.** Se usa exactamente el mejor TF-IDF del notebook 02 (`min_df = 3`, `max_df = 0,25`, unigramas y bigramas, 225.745 términos), reconstruido ajustándolo solo con train, para que la comparación con la SVM sea justa. No se estandariza: el TF-IDF ya está normalizado por filas.
 
@@ -391,7 +393,7 @@ Sobre Word2Vec, la red mejora a la regresión logística en unos 0,04 puntos de 
 - **Con TF-IDF, ponderar la pérdida sí ayuda** (+0,04 de macro-F1), igual que en la SVM de Marco y al contrario que con Word2Vec.
 - **La SVM lineal es mejor opción para TF-IDF** (0,435 frente a 0,389): con vectores dispersos de muy alta dimensión, un modelo lineal bien regularizado generaliza mejor que una red con millones de parámetros, como anticipa el Apéndice A.2 del enunciado.
 
-**MLP sobre embeddings contextuales (BERT congelado).** Embeddings calculados por Isa (§4.3): `google-bert/bert-base-uncased` sin *fine-tuning*, *mean pooling* de la última capa excluyendo *padding* y tokens especiales, hasta 512 tokens, sobre el resumen original (768 dimensiones). Antes de entrenar se comprueban las huellas SHA-256 de los archivos frente a `metadata.json`, que los identificadores coinciden con la partición común y que no hay valores no finitos; las etiquetas se asocian por `projectID`, respetando el orden de los vectores. Se estandarizan con un `StandardScaler` ajustado solo con train y se aplica la misma búsqueda de 16 configuraciones que con Word2Vec. Tabla: [`results/ctx_mlp_val_search.csv`](results/ctx_mlp_val_search.csv).
+**MLP sobre embeddings contextuales (BERT sin ajustar).** Embeddings calculados por Isa (§4.3): `google-bert/bert-base-uncased` sin *fine-tuning*, *mean pooling* de la última capa excluyendo *padding* y tokens especiales, hasta 512 tokens, sobre el resumen original (768 dimensiones). Antes de entrenar se comprueban las huellas SHA-256 de los archivos frente a `metadata.json`, que los identificadores coinciden con la partición común y que no hay valores no finitos; las etiquetas se asocian por `projectID`, respetando el orden de los vectores. Se estandarizan con un `StandardScaler` ajustado solo con train y se aplica la misma búsqueda de 16 configuraciones que con Word2Vec. Tabla: [`results/ctx_mlp_val_search.csv`](results/ctx_mlp_val_search.csv).
 
 | `hidden` | `dropout` | Tasa de aprendizaje | Pérdida ponderada | Mejor época | Macro-F1 val | Accuracy val |
 |---|---|---|---|---|---|---|
@@ -407,14 +409,14 @@ Sobre Word2Vec, la red mejora a la regresión logística en unos 0,04 puntos de 
 - **La tasa de aprendizaje 0,001 funciona mejor** que 0,0003: las cuatro mejores la usan.
 - **Ponderar la pérdida no tiene un efecto claro** con BERT: gana en 4 de las 8 parejas y pierde en las otras 4, aunque, como siempre, baja la accuracy (de ~0,45 a ~0,41).
 
-- **BERT congelado no mejora a Word2Vec:** 0,331 frente a 0,357 en nivel 2, una diferencia del orden de la incertidumbre de validación (±0,027), y prácticamente un empate en nivel 1 (0,594 frente a 0,593). Con el clasificador fijo de referencia ocurría lo mismo (0,273 frente a 0,288). Un modelo de 110 millones de parámetros preentrenado con texto general, usado como extractor sin *fine-tuning*, no captura mejor estas categorías que unos vectores entrenados con el propio corpus. El *mean pooling* de 512 tokens también promedia y diluye el contenido, como la media de Word2Vec.
+- **BERT sin ajustar no mejora a Word2Vec:** 0,331 frente a 0,357 en nivel 2, una diferencia del orden de la incertidumbre de validación (±0,027), y prácticamente un empate en nivel 1 (0,594 frente a 0,593). Con el clasificador fijo de referencia ocurría lo mismo (0,273 frente a 0,288). Un modelo de 110 millones de parámetros preentrenado con texto general, usado como extractor sin *fine-tuning*, no captura mejor estas categorías que unos vectores entrenados con el propio corpus. El *mean pooling* de 512 tokens también promedia y diluye el contenido, como la media de Word2Vec.
 - La comparación relevante para BERT es con el *fine-tuning* (§5.3), en el que los pesos del Transformer sí se adaptan a las etiquetas.
 
 ### 5.3. Fine-tuning de un Transformer
 
 Notebook: [`04_transformers.ipynb`](notebooks/04_transformers.ipynb). Funciones auxiliares: [`src/transformer_finetuning.py`](src/transformer_finetuning.py).
 
-Este experimento es independiente de los embeddings congelados: partimos de BERT base uncased, añadimos una cabeza de clasificación de 39 categorías y actualizamos todos sus parámetros. Utilizamos los textos originales y las mismas particiones. Los códigos EuroSciVoc se convierten en índices consecutivos durante el entrenamiento y se recuperan antes de guardar las predicciones.
+Este experimento es independiente de los embeddings sin ajustar: partimos de BERT base uncased, añadimos una cabeza de clasificación de 39 categorías y actualizamos todos sus parámetros. Utilizamos los textos originales y las mismas particiones. Los códigos EuroSciVoc se convierten en índices consecutivos durante el entrenamiento y se recuperan antes de guardar las predicciones.
 
 Comparamos dos entrenamientos independientes: **FT1**, con CrossEntropy estándar, y **FT2**, con CrossEntropy ponderada. Los pesos de clase de FT2 se calculan exclusivamente con train mediante `w_c = N / (39 · n_c)`. En ambos experimentos se suman las pérdidas y se normalizan por el número de ejemplos del lote acumulado.
 
@@ -460,15 +462,15 @@ Notebook: [`05_evaluation`](notebooks/05_evaluation.ipynb). Todas las cifras son
 ![Comparación de macro-F1](figures/comparison_macro_f1.png)
 
 - **La mejor configuración en validación es TF-IDF + SVM lineal**, y también es la de mayor macro-F1 en test. Pero **no gana a todos**: frente al BERT con *fine-tuning* la diferencia (+0,010) es un **empate** según el bootstrap pareado (§6.3).
-- **Hay tres escalones claros.** Arriba, la SVM, el *fine-tuning*, la regresión logística y el MLP sobre TF-IDF (0,37–0,39). En medio, los cuatro modelos sobre vectores densos (Word2Vec y embeddings contextuales congelados, con regresión logística o MLP), entre 0,30 y 0,32 y de 0,07 a 0,09 por debajo de la SVM. Abajo, Complement NB (0,27).
-- **La red neuronal ayuda con vectores densos, pero no con TF-IDF.** Sobre Word2Vec, el MLP mejora a la regresión logística (0,324 frente a 0,301; en validación, 0,357 frente a 0,317), y sobre BERT congelado, ligeramente (0,308 frente a 0,303). Con 300–768 dimensiones densas, una capa oculta puede combinar dimensiones de forma no lineal. Con TF-IDF ocurre lo contrario (§6.3).
-- **Los embeddings congelados no superan a Word2Vec.** Un vector denso de 768 dimensiones, promediado sobre todo el resumen y no adaptado a la tarea, pierde los términos muy específicos que distinguen 39 disciplinas. En cambio, TF-IDF los conserva como columnas individuales. Cuando BERT se ajusta a la tarea (*fine-tuning*), sube de 0,30–0,31 a 0,38 y alcanza a TF-IDF, con un coste de cómputo muy superior (≈ 30 min de GPU por entrenamiento, §5.3).
+- **Hay tres escalones claros.** Arriba, la SVM, el *fine-tuning*, la regresión logística y el MLP sobre TF-IDF (0,37–0,39). En medio, los cuatro modelos sobre vectores densos (Word2Vec y embeddings contextuales sin ajustar, con regresión logística o MLP), entre 0,30 y 0,32 y de 0,07 a 0,09 por debajo de la SVM. Abajo, Complement NB (0,27).
+- **La red neuronal ayuda con vectores densos, pero no con TF-IDF.** Sobre Word2Vec, el MLP mejora a la regresión logística (0,324 frente a 0,301; en validación, 0,357 frente a 0,317), y sobre BERT sin ajustar, ligeramente (0,308 frente a 0,303). Con 300–768 dimensiones densas, una capa oculta puede combinar dimensiones de forma no lineal. Con TF-IDF ocurre lo contrario (§6.3).
+- **BERT usado tal cual, sin ajustarlo a la tarea, no supera a Word2Vec.** Un vector denso de 768 dimensiones, promediado sobre todo el resumen y no adaptado a la tarea, pierde los términos muy específicos que distinguen 39 disciplinas. En cambio, TF-IDF los conserva como columnas individuales. Cuando BERT se ajusta a la tarea (*fine-tuning*), sube de 0,30–0,31 a 0,38 y alcanza a TF-IDF, con un coste de cómputo muy superior (≈ 30 min de GPU por entrenamiento, §5.3).
 - **Accuracy frente a macro-F1.** El *fine-tuning* con pérdida ponderada tiene un macro-F1 similar al de la SVM, pero una accuracy 0,06 menor (0,471 frente a 0,532). La pérdida ponderada desplaza predicciones hacia las clases pequeñas, a costa de fallar más en las grandes. En todos los modelos, la accuracy es claramente mayor que el macro-F1: aciertan mucho más en las clases grandes que en las pequeñas (§6.4).
 - **Validación frente a test.** El macro-F1 de la SVM baja de 0,435 en validación a 0,391 en test. Es lo esperable: se eligió por ser la mejor entre 64 combinaciones, así que su resultado en validación es optimista. En el *fine-tuning*, que solo compitió entre dos entrenamientos, la caída es mínima (0,387 → 0,381). A eso se suma la variabilidad de muestreo: el IC 95 % del macro-F1 es de unos ±0,02 (§6.3).
 
 ### 6.2. Nivel 1 frente a nivel 2
 
-¿Cambia el ranking de las tres representaciones al variar la granularidad? Para cada representación tomamos su mejor modelo **elegido en validación en cada nivel** (en ambos niveles resulta ser la SVM para TF-IDF y el MLP para Word2Vec y para BERT congelado) y lo evaluamos en test.
+¿Cambia el ranking de las tres representaciones si clasificamos en 6 grandes áreas (nivel 1) en vez de en 39 disciplinas (nivel 2)? Para cada representación tomamos su mejor modelo **elegido en validación en cada nivel** (en ambos niveles resulta ser la SVM para TF-IDF y el MLP para Word2Vec y para BERT sin ajustar) y lo evaluamos en test.
 
 | Representación | Macro-F1 nivel 2 [IC 95 %] | Macro-F1 nivel 1 [IC 95 %] | Ranking nivel 2 | Ranking nivel 1 |
 |---|---|---|---|---|
@@ -482,15 +484,15 @@ Diferencias con bootstrap pareado (mismo criterio que en §6.3):
 | Comparación | Nivel 2 | Nivel 1 |
 |---|---|---|
 | TF-IDF − Word2Vec | +0,067 [+0,047; +0,087] → significativa | +0,035 [+0,016; +0,053] → significativa |
-| Word2Vec − BERT congelado | +0,016 [−0,004; +0,039] → **empate** | +0,033 [+0,015; +0,049] → significativa |
+| Word2Vec − BERT sin ajustar | +0,016 [−0,004; +0,039] → **empate** | +0,033 [+0,015; +0,049] → significativa |
 
 Cálculo: notebook 05, sección 3; tabla en [`results/levels_pairwise.csv`](results/levels_pairwise.csv).
 
-- **El ranking no cambia en lo esencial: TF-IDF es la mejor representación en los dos niveles.** Lo único que cambia es que, en nivel 2, Word2Vec y BERT congelado están empatados, y en nivel 1 Word2Vec queda claramente por delante.
+- **El ranking no cambia en lo esencial: TF-IDF es la mejor representación en los dos niveles.** Lo único que cambia es que, en nivel 2, Word2Vec y BERT sin ajustar están empatados, y en nivel 1 Word2Vec queda claramente por delante.
 - **La ventaja de TF-IDF se reduce a la mitad en nivel 1** (de 0,067 a 0,035 sobre Word2Vec). Tiene sentido: distinguir 39 disciplinas exige términos muy específicos, que TF-IDF conserva y el promedio de vectores densos diluye. Para separar 6 grandes áreas basta con el «tema general» del resumen, que los vectores densos sí capturan.
 - **Con 6 clases en lugar de 39 el macro-F1 sube mucho** (TF-IDF, de 0,39 a 0,63). Parte de la subida es mecánica (hay menos clases entre las que equivocarse y ninguna con muy pocos ejemplos), pero también refleja que muchas confusiones de nivel 2 ocurren dentro de la misma raíz (§6.5): al pasar a nivel 1 dejan de contar como errores.
 
-### 6.3. Significación de las diferencias
+### 6.3. ¿Son significativas las diferencias?
 
 Con un test de **4.793 proyectos**, el IC 95 % del macro-F1 de la mejor configuración tiene una semianchura de **±0,022**. Es el orden de magnitud de una diferencia que podemos detectar: diferencias de unas pocas milésimas no significan nada.
 
@@ -502,15 +504,15 @@ Para comparar dos modelos no basta con mirar si sus IC se solapan: ambos se eval
 | TF-IDF + regresión logística | +0,016 [+0,004; +0,030] | Sí, pero pequeña |
 | TF-IDF + MLP (PyTorch) | +0,024 [+0,011; +0,039] | Sí, pero pequeña |
 | Word2Vec + MLP (PyTorch) | +0,067 [+0,047; +0,087] | Sí |
-| BERT congelado + MLP (PyTorch) | +0,083 [+0,058; +0,109] | Sí |
-| BERT congelado + regresión logística | +0,088 [+0,068; +0,110] | Sí |
+| BERT sin ajustar + MLP (PyTorch) | +0,083 [+0,058; +0,109] | Sí |
+| BERT sin ajustar + regresión logística | +0,088 [+0,068; +0,110] | Sí |
 | Word2Vec + regresión logística | +0,090 [+0,071; +0,111] | Sí |
 | TF-IDF + Complement NB | +0,118 [+0,098; +0,140] | Sí |
 | Baseline (aleatorio estratificado) | +0,367 [+0,349; +0,393] | Sí |
 
 - **TF-IDF + SVM y el *fine-tuning* de BERT están empatados.** No podemos afirmar que uno sea mejor que el otro con este test. Para este problema, el modelo lineal sobre TF-IDF consigue lo mismo que el Transformer ajustado, siendo mucho más barato e interpretable.
 - **Las ventajas sobre la regresión logística y el MLP son reales, pero pequeñas** (0,016–0,024), y hay que matizarlas: la regresión logística no llegó a converger y su mejor `C` estaba en el borde de la rejilla (§5.1). El MLP usa el mismo TF-IDF, así que la capa oculta no aporta nada sobre el modelo lineal. Es habitual en texto con vectores dispersos de muy alta dimensión: un clasificador lineal ya tiene capacidad de sobra.
-- **Todos los modelos sobre vectores densos quedan claramente por debajo** (entre 0,067 y 0,090 menos que la SVM). Entre ellos, el mejor Word2Vec y el mejor BERT congelado están empatados en nivel 2 (§6.2).
+- **Todos los modelos sobre vectores densos quedan claramente por debajo** (entre 0,067 y 0,090 menos que la SVM). Entre ellos, el mejor Word2Vec y el mejor BERT sin ajustar están empatados en nivel 2 (§6.2).
 
 ### 6.4. Desglose por clase
 
@@ -538,8 +540,8 @@ La matriz está normalizada por filas y agrupa las clases por su raíz de nivel 
 | TF-IDF + Complement NB | 53,0 % | 33,8 % | 22,9 % | 50,8 % | 66,2 % |
 | BERT con *fine-tuning* (ponderada) | 52,9 % | 35,0 % | 19,6 % | 47,9 % | 65,0 % |
 | Word2Vec + MLP (PyTorch) | 53,2 % | 34,4 % | 21,9 % | 50,6 % | 66,0 % |
-| BERT congelado + MLP (PyTorch) | 54,9 % | 35,0 % | 21,7 % | 47,3 % | 64,9 % |
-| BERT congelado + regresión logística | 53,8 % | 34,8 % | 22,0 % | 48,2 % | 65,0 % |
+| BERT sin ajustar + MLP (PyTorch) | 54,9 % | 35,0 % | 21,7 % | 47,3 % | 64,9 % |
+| BERT sin ajustar + regresión logística | 53,8 % | 34,8 % | 22,0 % | 48,2 % | 65,0 % |
 | Word2Vec + regresión logística | 55,0 % | 34,5 % | 22,3 % | 48,2 % | 64,9 % |
 | Baseline (aleatorio estratificado) | 94,2 % | 21,8 % | 21,8 % | 6,4 % | 26,3 % |
 
@@ -547,7 +549,7 @@ La matriz está normalizada por filas y agrupa las clases por su raíz de nivel 
 - **Pero «no relacionadas» según la taxonomía no significa «no relacionadas» de verdad.** Las confusiones más frecuentes son *biological sciences* → *basic medicine* (41 casos), *computer and information sciences* → *electrical engineering* (37) y *electrical engineering* → *computer and information sciences* (30). Son áreas muy próximas, pero EuroSciVoc las pone bajo raíces distintas (ciencias naturales frente a ciencias médicas, o frente a ingeniería).
 - **¿Ambigüedad de la etiqueta o fallo del modelo?** En el **56 %** de los errores, la clase predicha es **una de las otras categorías de nivel 2 del propio proyecto**, de las descartadas al quedarnos solo con la primera. En test, el 68,8 % de los proyectos tiene más de una categoría de nivel 2. Esos errores no son fallos reales del modelo, sino una consecuencia de convertir el problema en uno de etiqueta única (§1.3).
 - **En total, el 70 % de los errores se explican por la taxonomía o por la etiqueta** (hermana o etiqueta descartada). En el baseline aleatorio solo ocurre en el 26 %.
-- **El patrón se repite en todos los modelos**, con un matiz. Entre el 65 % y el 70 % de los errores de cualquier modelo son hermana o etiqueta descartada, pero en los modelos TF-IDF la etiqueta descartada pesa más (54–56 %, sin contar Complement NB) que en los densos: Word2Vec, BERT congelado y *fine-tuning* (47–51 %). Una posible explicación es que TF-IDF se apoya en términos literales, que coinciden con los nombres de varios conceptos EuroSciVoc del proyecto (§5.1). Así, cuando falla, suele elegir otra de sus etiquetas reales.
+- **El patrón se repite en todos los modelos**, con un matiz. Entre el 65 % y el 70 % de los errores de cualquier modelo son hermana o etiqueta descartada, pero en los modelos TF-IDF la etiqueta descartada pesa más (54–56 %, sin contar Complement NB) que en los densos: Word2Vec, BERT sin ajustar y *fine-tuning* (47–51 %). Una posible explicación es que TF-IDF se apoya en términos literales, que coinciden con los nombres de varios conceptos EuroSciVoc del proyecto (§5.1). Así, cuando falla, suele elegir otra de sus etiquetas reales.
 - **Cota del techo.** Si contamos como acierto predecir *cualquiera* de las categorías de nivel 2 del proyecto, la accuracy de la SVM sube de **0,532 a 0,796** (+0,26). Con el resto de modelos la ganancia es parecida (+0,25 a +0,27; el *fine-tuning* pasa de 0,471 a 0,724). Es una cota optimista (el modelo no tiene por qué haber elegido «bien» entre ellas), pero muestra que buena parte del error medido viene de la etiqueta y no del clasificador.
 
 Ejemplos cualitativos (notebook 05, §5.4): el proyecto *eCAP*, una herramienta software para planificar la red eléctrica, tiene como etiqueta *environmental engineering* y el modelo predice *computer and information sciences*, que es su otra categoría. En cambio, *MIRed Streak* (una cámara de infrarrojo medio para procesos ultrarrápidos) es *chemical sciences* y el modelo predice *physical sciences*: es un error real, aunque comprensible a partir del resumen.
@@ -558,20 +560,20 @@ Ejemplos cualitativos (notebook 05, §5.4): el proyecto *eCAP*, una herramienta 
 
 Notebook: [`06_extension`](notebooks/06_extension.ipynb). Variables: [`src/metadata.py`](src/metadata.py).
 
-**Pregunta.** ¿Cuánto de lo que consigue un modelo de texto podría obtenerse **sin leer el resumen**, solo con los metadatos administrativos del proyecto? Es la primera extensión que propone el enunciado. Usamos la misma etiqueta (nivel 2), la misma partición y el mismo protocolo que en el proyecto básico.
+**Pregunta.** ¿Cuánto de lo que consigue un modelo de texto podría obtenerse **sin leer el resumen**, solo con las variables administrativas del proyecto (coste, duración, países, convocatoria…)? Es la primera extensión que propone el enunciado. Usamos la misma etiqueta (nivel 2), la misma partición y el mismo protocolo que en el proyecto básico.
 
 ### 7.1. Diseño
 
 **Entradas:**
 
-1. **Solo metadatos**, en dos conjuntos:
-   - `basic`: los que propone el enunciado. Log del coste total, log de la contribución de la UE, ratio contribución/coste, duración en meses, número de países participantes y país coordinador.
+1. **Solo variables administrativas**, en dos conjuntos:
+   - `basic`: las que propone el enunciado. Log del coste total, log de la contribución de la UE, ratio contribución/coste, duración en meses, número de países participantes y país coordinador.
    - `call`: `basic` más el instrumento de financiación (`fundingScheme`, p. ej. `ERC-STG`, `RIA`) y el prefijo del *topic* de la convocatoria (`ICT`, `SC1`, `ERC`, `MSCA`…). No es texto libre, pero el *topic* suele nombrar el área temática. Por eso lo separamos: mide cuánto «sabe» la convocatoria sobre la disciplina.
    - Modelo: *gradient boosting* sobre histogramas (`HistGradientBoostingClassifier`). Capta relaciones no lineales, trata las categóricas de forma nativa y tolera los valores ausentes (11 proyectos sin fechas y 430 con coste 0).
 2. **Solo texto:** el mejor modelo del proyecto básico, **TF-IDF + SVM lineal** con los hiperparámetros elegidos en el notebook 02 (§4.1 y §5.1). Comprobamos que sus predicciones coinciden al 100 % con las del notebook 02.
-3. **Texto + metadatos**, con dos formas de combinarlos. Para cada conjunto se elige la mejor en validación:
-   - **Fusión temprana:** se añaden los metadatos (numéricas estandarizadas y categóricas en *one-hot*) como columnas extra de la matriz TF-IDF, y se entrena la misma SVM. Un factor `w` regula cuánto pesan los metadatos frente al texto.
-   - ***Stacking*:** un *gradient boosting* recibe los metadatos y las 39 puntuaciones de la SVM de texto (una por clase). En train se usan puntuaciones **fuera de pliegue** (validación cruzada de 5 pliegues): si no, el segundo modelo vería puntuaciones de proyectos que la SVM ya ha memorizado y aprendería a fiarse demasiado del texto.
+3. **Texto + variables administrativas**, con dos formas de combinarlos. Para cada conjunto se elige la mejor en validación:
+   - **Fusión temprana:** se añaden las variables administrativas (numéricas estandarizadas y categóricas en *one-hot*) como columnas extra de la matriz TF-IDF, y se entrena la misma SVM. Un factor `w` regula cuánto pesan las variables administrativas frente al texto.
+   - ***Stacking*:** un *gradient boosting* recibe las variables administrativas y las 39 puntuaciones de la SVM de texto (una por clase). En train se usan puntuaciones **fuera de pliegue** (validación cruzada de 5 pliegues): si no, el segundo modelo vería puntuaciones de proyectos que la SVM ya ha memorizado y aprendería a fiarse demasiado del texto.
 
 Todos los hiperparámetros, el peso `w` y la forma de fusión se eligen con **macro-F1 en validación**. En los dos conjuntos ganó la fusión temprana con `w = 0,3` (macro-F1 val ≈ 0,434–0,436, frente a 0,373–0,378 del *stacking*).
 
@@ -580,22 +582,22 @@ Todos los hiperparámetros, el peso `w` y la forma de fusión se eligen con **ma
 | Entrada | Accuracy [IC 95 %] | Macro-F1 [IC 95 %] |
 |---|---|---|
 | Clase mayoritaria | 0,108 [0,100–0,117] | 0,005 [0,005–0,005] |
-| Solo metadatos (`basic`) | 0,163 [0,153–0,174] | 0,054 [0,048–0,060] |
-| Solo metadatos (`call`) | 0,210 [0,199–0,221] | 0,090 [0,081–0,098] |
+| Solo variables administrativas (`basic`) | 0,163 [0,153–0,174] | 0,054 [0,048–0,060] |
+| Solo variables administrativas (`call`) | 0,210 [0,199–0,221] | 0,090 [0,081–0,098] |
 | Solo texto | 0,532 [0,519–0,547] | 0,391 [0,373–0,416] |
-| Texto + metadatos (`basic`) | 0,532 [0,519–0,546] | 0,392 [0,374–0,417] |
-| Texto + metadatos (`call`) | 0,531 [0,518–0,545] | 0,389 [0,370–0,409] |
+| Texto + variables administrativas (`basic`) | 0,532 [0,519–0,546] | 0,392 [0,374–0,417] |
+| Texto + variables administrativas (`call`) | 0,531 [0,518–0,545] | 0,389 [0,370–0,409] |
 
 ![¿Qué aporta el texto?](figures/extension_comparison.png)
 
-**Fracción de la mejora del texto que se recupera sin texto:** (F1<sub>meta</sub> − F1<sub>base</sub>) / (F1<sub>texto</sub> − F1<sub>base</sub>), con la clase mayoritaria como base.
+**Fracción de la mejora del texto que se recupera sin texto:** (F1<sub>admin</sub> − F1<sub>base</sub>) / (F1<sub>texto</sub> − F1<sub>base</sub>), con la clase mayoritaria como base.
 
-| Metadatos | Fracción recuperada (macro-F1) | Fracción recuperada (accuracy) | Δ macro-F1 combinado − texto [IC 95 % pareado] |
+| Variables | Fracción recuperada (macro-F1) | Fracción recuperada (accuracy) | Δ macro-F1 combinado − texto [IC 95 % pareado] |
 |---|---|---|---|
 | `basic` | 12,6 % | 12,9 % | +0,001 [−0,005; +0,008] → empate |
 | `call` | 21,9 % | 23,9 % | −0,003 [−0,020; +0,007] → empate |
 
-**¿Qué metadatos importan?** Importancia por permutación en validación (caída del macro-F1 al barajar cada variable) del modelo `call`:
+**¿Qué variables importan?** Importancia por permutación en validación (caída del macro-F1 al barajar cada variable) del modelo `call`:
 
 | Variable | Caída de macro-F1 |
 |---|---|
@@ -608,11 +610,10 @@ Todos los hiperparámetros, el peso `w` y la forma de fusión se eligen con **ma
 
 ### 7.3. Discusión
 
-- **Sin el resumen se recupera muy poco.** Los metadatos que propone el enunciado (`basic`) recuperan solo el **13 %** de lo que consigue el texto sobre la clase mayoritaria. El coste, la duración o el país dicen algo sobre el tipo de proyecto, pero casi nada sobre su disciplina entre 39 posibles.
+- **Sin el resumen se recupera muy poco.** Las variables administrativas que propone el enunciado (`basic`) recuperan solo el **13 %** de lo que consigue el texto sobre la clase mayoritaria. El coste, la duración o el país dicen algo sobre el tipo de proyecto, pero casi nada sobre su disciplina entre 39 posibles.
 - **La convocatoria sabe más que el presupuesto.** Con el instrumento y el *topic* (`call`) la fracción sube al **22 %**, y el *topic* es, con diferencia, la variable más importante. Tiene sentido: muchos *topics* nombran directamente el área (`SC1` = salud, `ICT` = tecnologías de la información). Aun así, `call` sigue muy lejos del texto: el *topic* indica un área amplia, pero no distingue, por ejemplo, entre *clinical medicine* y *basic medicine*.
-- **Los metadatos se acercan más al texto en las clases ligadas a un programa concreto.** Su F1 llega a cerca del 58 % del F1 del texto en *environmental engineering*, *economics and business* y *mechanical engineering*, y baja al 27 % en *physical sciences* o *mathematics*, que se financian sobre todo por convocatorias abiertas a cualquier disciplina: el 81 % y el 85 % de sus proyectos son ERC o MSCA, frente al 20–28 % de las tres clases anteriores (56 % en todo el conjunto; cálculo en la última celda de la sección 5 del notebook 06). Detalle: [`results/extension_per_class.csv`](results/extension_per_class.csv).
-- **Combinar no mejora al texto solo** (resultado negativo). Las dos diferencias son empates según el bootstrap pareado. La explicación más probable es que la información útil de los metadatos ya está en el resumen: un proyecto del *topic* `SC1` habla de pacientes y tratamientos, y eso el TF-IDF ya lo capta. En validación también se ve: cuanto más peso se da a los metadatos en la fusión temprana (`w = 1`), peor resultado.
-- **Una advertencia sobre el *stacking*:** quedó claramente por debajo del texto solo en validación (≈ 0,38 frente a 0,435). Nuestra hipótesis es que, al aprender a combinar 39 puntuaciones con *gradient boosting*, sobreajusta las clases pequeñas, que tienen muy pocos ejemplos para estimar esa combinación. En cualquier caso, la validación lo descartó.
+- **Las variables administrativas se acercan más al texto en las clases ligadas a un programa concreto.** Su F1 llega a cerca del 58 % del F1 del texto en *environmental engineering*, *economics and business* y *mechanical engineering*, y baja al 27 % en *physical sciences* o *mathematics*, que se financian sobre todo por convocatorias abiertas a cualquier disciplina: el 81 % y el 85 % de sus proyectos son ERC o MSCA, frente al 20–28 % de las tres clases anteriores (56 % en todo el conjunto; cálculo en la última celda de la sección 5 del notebook 06). Detalle: [`results/extension_per_class.csv`](results/extension_per_class.csv).
+- **Combinar no mejora al texto solo** (resultado negativo). Las dos diferencias son empates según el bootstrap pareado. La explicación más probable es que la información útil de las variables administrativas ya está en el resumen: un proyecto del *topic* `SC1` habla de pacientes y tratamientos, y eso el TF-IDF ya lo capta. En validación también se ve: cuanto más peso se da a las variables administrativas en la fusión temprana (`w = 1`), peor resultado.
 
 ---
 
@@ -620,12 +621,12 @@ Todos los hiperparámetros, el peso `w` y la forma de fusión se eligen con **ma
 
 ### 8.1. Conclusiones
 
-- **La representación importa más que el clasificador.** TF-IDF es la mejor representación en los dos niveles de la jerarquía (§6.1, §6.2). Con TF-IDF, la SVM lineal, la regresión logística y el MLP quedan a menos de 0,025 de macro-F1 entre sí. En cambio, todos los modelos sobre vectores densos (Word2Vec y BERT congelado) quedan entre 0,067 y 0,090 por debajo de la SVM (§6.3). Para distinguir 39 disciplinas importan las palabras muy concretas de cada área. TF-IDF las mantiene por separado, mientras que al promediar vectores densos se pierden.
+- **La representación importa más que el clasificador.** TF-IDF es la mejor representación en los dos niveles de la jerarquía (§6.1, §6.2). Con TF-IDF, la SVM lineal, la regresión logística y el MLP quedan a menos de 0,025 de macro-F1 entre sí. En cambio, todos los modelos sobre vectores densos (Word2Vec y BERT sin ajustar) quedan entre 0,067 y 0,090 por debajo de la SVM (§6.3). Para distinguir 39 disciplinas importan las palabras muy concretas de cada área. TF-IDF las mantiene por separado, mientras que al promediar vectores densos se pierden.
 - **Un modelo lineal sobre TF-IDF iguala a un Transformer ajustado.** La mejor configuración, elegida en validación, es TF-IDF + SVM lineal: macro-F1 de 0,391 [0,373–0,416] en test. El *fine-tuning* de BERT obtiene 0,381 y la diferencia es un empate según el bootstrap pareado (§6.3). La SVM consigue lo mismo en mucho menos tiempo de cálculo y es más fácil de interpretar.
 - **El orden de las representaciones no cambia con el número de clases.** En nivel 1 (6 clases) el macro-F1 sube a 0,627, pero TF-IDF sigue siendo la mejor. Lo único que cambia es que su ventaja sobre Word2Vec se reduce a la mitad, porque para separar grandes áreas basta con el tema general del resumen (§6.2).
 - **Buena parte del error se debe a la etiqueta, no al modelo.** El 70 % de los errores de la mejor configuración son confusiones entre categorías hermanas o predicen otra categoría real del proyecto, descartada al quedarnos con la primera. Si se acepta cualquiera de las categorías del proyecto, la accuracy sube de 0,532 a 0,796 (§6.5). Es el techo que anticipaba la §1.3.
 - **Las clases minoritarias son las peores.** El F1 por clase está muy correlacionado con el número de ejemplos de entrenamiento (ρ = 0,82), y las cinco clases más pequeñas tienen F1 = 0 (§6.4). Como el macro-F1 da el mismo peso a cada clase, esas cinco clases bajan bastante el resultado global.
-- **El resumen es imprescindible (extensión).** Sin el texto, los metadatos que propone el enunciado recuperan solo el 13 % de la mejora que consigue el texto sobre la clase mayoritaria, y el 22 % si se añade la convocatoria. Combinarlos con el texto no mejora nada: la diferencia es un empate (§7.2). La información útil de los metadatos sobre la disciplina ya está en el resumen.
+- **El resumen es imprescindible (extensión).** Sin el texto, las variables administrativas que propone el enunciado recuperan solo el 13 % de la mejora que consigue el texto sobre la clase mayoritaria, y el 22 % si se añade la convocatoria. Combinarlos con el texto no mejora nada: la diferencia es un empate (§7.2). La información útil de estas variables sobre la disciplina ya está en el resumen.
 
 ### 8.2. Limitaciones
 
@@ -633,7 +634,7 @@ Todos los hiperparámetros, el peso `w` y la forma de fusión se eligen con **ma
 - **Posible sesgo por cómo se generaron las etiquetas.** Los términos EuroSciVoc se sugirieron con herramientas automáticas de NLP aplicadas al mismo texto que usamos como entrada. Esto puede favorecer a TF-IDF, que se fija en las palabras exactas del texto, a menudo parecidas a los nombres de las categorías (§6.5).
 - **Clases con muy pocos ejemplos.** Siete clases tienen menos de 100 proyectos (§2.2), y en test algunas tienen entre 1 y 6. Su F1 tiene una varianza muy alta, y las conclusiones por clase solo son fiables para las clases grandes.
 - **Una única partición y una única semilla.** Los intervalos de confianza indican cuánto cambiaría el resultado con otro conjunto de test, pero no cuánto cambiaría al volver a entrenar. No repetimos los entrenamientos con varias semillas, y en los modelos con una parte aleatoria (Word2Vec, MLP y *fine-tuning*) el resultado puede variar un poco de una ejecución a otra.
-- **Búsqueda de hiperparámetros limitada por el cómputo.** Las rejillas son pequeñas y, en algún caso, el mejor valor quedó en el borde (regresión logística sobre TF-IDF, §5.1). El *fine-tuning* solo compara dos entrenamientos de un único modelo base, y ambos seguían mejorando en la última época permitida (§5.3). Para los embeddings congelados solo se probaron dos modelos (BERT y SciBERT) y dos formas de obtener un vector por documento (CLS y *mean pooling*) (§4.3).
+- **Búsqueda de hiperparámetros limitada por el cómputo.** Las rejillas son pequeñas y, en algún caso, el mejor valor quedó en el borde (regresión logística sobre TF-IDF, §5.1). El *fine-tuning* solo compara dos entrenamientos de un único modelo base, y ambos seguían mejorando en la última época permitida (§5.3). Para los embeddings sin ajustar solo se probaron dos modelos (BERT y SciBERT) y dos formas de obtener un vector por documento (CLS y *mean pooling*) (§4.3).
 - **Resúmenes duplicados.** Hay 25 resúmenes repetidos en el conjunto de datos. Con la partición común, 6 resúmenes de test aparecen también en train (§2.1). Es una fuga despreciable (0,1 % del test), pero no se eliminó.
 
 ---
@@ -661,11 +662,11 @@ Todos los hiperparámetros, el peso `w` y la forma de fusión se eligen con **ma
 │   ├── preprocessing.py      #   preprocesado con spaCy
 │   ├── sklearn_models.py     #   búsqueda de hiperparámetros (Scikit-learn)
 │   ├── nn_models.py          #   MLP en PyTorch
-│   ├── contextual_embeddings.py  # embeddings con Transformer congelado
+│   ├── contextual_embeddings.py  # embeddings con Transformer sin ajustar
 │   ├── transformer_finetuning.py # fine-tuning con Hugging Face
 │   ├── metrics.py            #   métricas, IC bootstrap y bootstrap pareado
 │   ├── errors.py             #   análisis de errores con la taxonomía
-│   └── metadata.py           #   variables de metadatos (extensión)
+│   └── metadata.py           #   variables administrativas (extensión)
 ├── data/splits/              # Índices de train/val/test (sin datos brutos)
 ├── results/                  # Predicciones (preds_*.csv) y tablas
 └── figures/                  # Figuras usadas en este README
@@ -697,9 +698,9 @@ Los notebooks de Transformers están pensados para ejecutarse en **Google Colab 
 0. `00_eda` (opcional, independiente del resto): análisis exploratorio y figuras de la sección 2.
 1. `01_target_and_split`: construye la etiqueta y guarda los índices de la partición. **No hace falta ejecutarlo:** la partición común ya está en `data/splits/`. Si se ejecuta, la celda de la partición se detiene con `FileExistsError` a propósito, para no sobrescribirla (`make_splits(..., overwrite=False)` en `src/splits.py`).
 2. `02_tfidf_sklearn`: TF-IDF y modelos de scikit-learn.
-3. `04_transformers`: embeddings congelados de BERT y *fine-tuning* (ver §9.5). Va **antes** que el 03, porque el 03 usa sus embeddings.
+3. `04_transformers`: embeddings sin ajustar de BERT y *fine-tuning* (ver §9.5). Va **antes** que el 03, porque el 03 usa sus embeddings.
 4. Copiar los embeddings de BERT a la carpeta donde los busca el 03: el contenido de `data/cache/contextual_embeddings/entrega_bert_mean/` (`bert_train.npz`, `bert_val.npz`, `bert_test.npz` y `metadata.json`) va a `data/cache/bert/`.
-5. `03_word2vec_pytorch`: Word2Vec y redes neuronales en PyTorch (sobre TF-IDF, Word2Vec y BERT congelado).
+5. `03_word2vec_pytorch`: Word2Vec y redes neuronales en PyTorch (sobre TF-IDF, Word2Vec y BERT sin ajustar).
 6. `05_evaluation`: evalúa sobre test y genera las tablas y figuras de la sección 6.
 7. `06_extension`: extensión de la sección 7.
 
@@ -711,7 +712,7 @@ save_predictions("tfidf_logreg", "test", test["projectID"], test["label_l2"], y_
 # añadir el sufijo "_l1" al nombre para el experimento de nivel 1 (p. ej. "tfidf_svc_l1")
 ```
 
-El nombre del modelo es `<representación>_<modelo>`, con prefijos `tfidf`, `w2v` (Word2Vec), `bert` (embeddings congelados) y `bert_ft` (*fine-tuning*), p. ej. `w2v_logreg` o `bert_ft_ponderada`. Se guardan en `results/preds_<modelo>_<split>.csv` (columnas `projectID`, `y_true`, `y_pred`) y `05_evaluation` los recoge automáticamente, comprobando que cubren exactamente el split común y que `y_true` coincide con la etiqueta.
+El nombre del modelo es `<representación>_<modelo>`, con prefijos `tfidf`, `w2v` (Word2Vec), `bert` (embeddings sin ajustar) y `bert_ft` (*fine-tuning*), p. ej. `w2v_logreg` o `bert_ft_ponderada`. Se guardan en `results/preds_<modelo>_<split>.csv` (columnas `projectID`, `y_true`, `y_pred`) y `05_evaluation` los recoge automáticamente, comprobando que cubren exactamente el split común y que `y_true` coincide con la etiqueta.
 
 Semilla global: `RANDOM_STATE = 42`.
 
@@ -738,7 +739,7 @@ Las predicciones siguen el formato común `projectID`, `y_true`, `y_pred`, para 
 |---|---|
 | Marco | Construcción de la etiqueta y partición común; preprocesado y TF-IDF; modelos de Scikit-learn |
 | Dani | Representación Word2Vec (entrenamiento, elección de configuración en validación, tratamiento de OOV); Word2Vec + regresión logística; red neuronal en PyTorch (`src/nn_models.py`, con primera capa dispersa para TF-IDF) y su aplicación a TF-IDF, Word2Vec y los embeddings de BERT; repetición con nivel 1 de Word2Vec y BERT |
-| Isa | Embeddings contextuales (Transformer congelado); fine-tuning con Hugging Face |
+| Isa | Embeddings contextuales (Transformer sin ajustar); fine-tuning con Hugging Face |
 | Adri | Análisis exploratorio; módulo de métricas e intervalos de confianza; análisis de errores; extensión; integración del README |
 
 ---
@@ -750,6 +751,6 @@ Las predicciones siguen el formato común `projectID`, `y_true`, `y_pred`, para 
 - Bibliotecas: scikit-learn, PyTorch, Hugging Face Transformers, Gensim, spaCy, pandas, matplotlib, seaborn, wordcloud.
 - Mikolov, T., Chen, K., Corrado, G. y Dean, J. (2013). *Efficient Estimation of Word Representations in Vector Space*. arXiv:1301.3781. (Word2Vec: CBOW y skip-gram.)
 - Řehůřek, R. y Sojka, P. (2010). *Software Framework for Topic Modelling with Large Corpora*. LREC Workshop on New Challenges for NLP Frameworks. (Gensim, usado para entrenar Word2Vec.)
-- Devlin, J., Chang, M.-W., Lee, K. y Toutanova, K. (2019). *BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding*. NAACL-HLT 2019. arXiv:1810.04805. (Modelo `google-bert/bert-base-uncased`, usado para los embeddings congelados y el *fine-tuning*.)
+- Devlin, J., Chang, M.-W., Lee, K. y Toutanova, K. (2019). *BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding*. NAACL-HLT 2019. arXiv:1810.04805. (Modelo `google-bert/bert-base-uncased`, usado para los embeddings sin ajustar y el *fine-tuning*.)
 - Beltagy, I., Lo, K. y Cohan, A. (2019). *SciBERT: A Pretrained Language Model for Scientific Text*. EMNLP-IJCNLP 2019. arXiv:1903.10676. (Modelo `allenai/scibert_scivocab_uncased`, comparado con BERT en §4.3.)
 - El código de las secciones 1 y 2 del notebook 03 y `src/nn_models.py` se escribió con ayuda de un asistente de IA (Claude, Anthropic) y fue revisado y ejecutado por el equipo.

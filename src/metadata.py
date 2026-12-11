@@ -1,11 +1,11 @@
-"""Variables de metadatos para la extensión «¿Qué aporta el texto?» (README §7).
+"""Variables administrativas para la extensión «¿Qué aporta el texto?» (README §7).
 
 Responsable: Adri.
 Usado por: notebook 06.
 
 Dos conjuntos:
 
-- `BASIC`: los metadatos que propone el enunciado, sin relación directa con el
+- `BASIC`: las variables administrativas que propone el enunciado, sin relación directa con el
   resumen: coste, contribución de la UE, duración, país coordinador y número de
   países participantes.
 - `CALL`: además, el instrumento (`fundingScheme`) y el prefijo del `topic` de
@@ -30,7 +30,7 @@ FEATURE_SETS = {
 
 
 def build_metadata(df):
-    """Devuelve un DataFrame (mismo índice que df) con todas las variables de metadatos."""
+    """Devuelve un DataFrame (mismo índice que df) con todas las variables administrativas."""
     out = pd.DataFrame(index=df.index)
     total = df["totalCost"].where(df["totalCost"] > 0)
     out["log_total_cost"] = np.log1p(df["totalCost"].clip(lower=0))
