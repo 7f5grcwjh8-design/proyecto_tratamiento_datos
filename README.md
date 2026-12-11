@@ -4,8 +4,6 @@
 
 Clasificación multiclase de los resúmenes de proyectos de investigación financiados por la Comisión Europea dentro de Horizonte 2020. Cada proyecto se asigna a su categoría temática EuroSciVoc de **segundo nivel** (39 clases). Comparamos tres representaciones del texto (TF-IDF, Word2Vec y embeddings contextuales), varios clasificadores (Scikit-learn, una red neuronal en PyTorch y un Transformer con fine-tuning) y analizamos críticamente dónde y por qué fallan.
 
-> Este README es el **informe del proyecto**, no una guía de instalación. Todas las figuras y tablas en las que se apoya la discusión están incluidas aquí. Las instrucciones para reproducir los resultados están en la [sección 9](#9-reproducibilidad).
-
 ---
 
 ## Índice
@@ -79,7 +77,7 @@ Notebook: [`00_eda.ipynb`](notebooks/00_eda.ipynb).
 - 35.378 instancias y 19 variables. El texto (`summary`) está completo.
 - `euroSciVocCode` falta en el ~9,4 % de los proyectos, que no pueden tener etiqueta.
 - En `publicationID`/`patentID`, un nulo significa *ninguna publicación/patente*, no un dato ausente.
-- Calidad de datos: 25 resúmenes duplicados, 28 resúmenes con menos de 20 palabras y una celda de `publicationID` truncada por el límite de caracteres de Excel.
+- Calidad de datos: 25 resúmenes duplicados, 28 resúmenes con menos de 20 palabras y una celda de `publicationID` truncada por el límite de caracteres de Excel. Con la partición común, solo 6 resúmenes de test (0,1 %) aparecen también en train, así que la fuga por duplicados es despreciable.
 
 ### 2.2. Distribución de clases y desbalance
 
@@ -483,8 +481,10 @@ Diferencias con bootstrap pareado (mismo criterio que en §6.3):
 
 | Comparación | Nivel 2 | Nivel 1 |
 |---|---|---|
-| TF-IDF − Word2Vec | +0,067 [+0,050; +0,088] → significativa | +0,035 [+0,016; +0,056] → significativa |
-| Word2Vec − BERT congelado | +0,016 [−0,003; +0,038] → **empate** | +0,033 [+0,016; +0,050] → significativa |
+| TF-IDF − Word2Vec | +0,067 [+0,047; +0,087] → significativa | +0,035 [+0,016; +0,053] → significativa |
+| Word2Vec − BERT congelado | +0,016 [−0,004; +0,039] → **empate** | +0,033 [+0,015; +0,049] → significativa |
+
+Cálculo: notebook 05, sección 3; tabla en [`results/levels_pairwise.csv`](results/levels_pairwise.csv).
 
 - **El ranking no cambia en lo esencial: TF-IDF es la mejor representación en los dos niveles.** Lo único que cambia es que, en nivel 2, Word2Vec y BERT congelado están empatados, y en nivel 1 Word2Vec queda claramente por delante.
 - **La ventaja de TF-IDF se reduce a la mitad en nivel 1** (de 0,067 a 0,035 sobre Word2Vec). Tiene sentido: distinguir 39 disciplinas exige términos muy específicos, que TF-IDF conserva y el promedio de vectores densos diluye. Para separar 6 grandes áreas basta con el «tema general» del resumen, que los vectores densos sí capturan.
@@ -567,7 +567,7 @@ Notebook: [`06_extension`](notebooks/06_extension.ipynb). Variables: [`src/metad
 1. **Solo metadatos**, en dos conjuntos:
    - `basic`: los que propone el enunciado. Log del coste total, log de la contribución de la UE, ratio contribución/coste, duración en meses, número de países participantes y país coordinador.
    - `call`: `basic` más el instrumento de financiación (`fundingScheme`, p. ej. `ERC-STG`, `RIA`) y el prefijo del *topic* de la convocatoria (`ICT`, `SC1`, `ERC`, `MSCA`…). No es texto libre, pero el *topic* suele nombrar el área temática. Por eso lo separamos: mide cuánto «sabe» la convocatoria sobre la disciplina.
-   - Modelo: *gradient boosting* sobre histogramas (`HistGradientBoostingClassifier`). Capta relaciones no lineales, trata las categóricas de forma nativa y tolera los valores ausentes (11 proyectos sin fechas y 520 con coste 0).
+   - Modelo: *gradient boosting* sobre histogramas (`HistGradientBoostingClassifier`). Capta relaciones no lineales, trata las categóricas de forma nativa y tolera los valores ausentes (11 proyectos sin fechas y 430 con coste 0).
 2. **Solo texto:** el mejor modelo del proyecto básico, **TF-IDF + SVM lineal** con los hiperparámetros elegidos en el notebook 02 (§4.1 y §5.1). Comprobamos que sus predicciones coinciden al 100 % con las del notebook 02.
 3. **Texto + metadatos**, con dos formas de combinarlos. Para cada conjunto se elige la mejor en validación:
    - **Fusión temprana:** se añaden los metadatos (numéricas estandarizadas y categóricas en *one-hot*) como columnas extra de la matriz TF-IDF, y se entrena la misma SVM. Un factor `w` regula cuánto pesan los metadatos frente al texto.
@@ -610,7 +610,7 @@ Todos los hiperparámetros, el peso `w` y la forma de fusión se eligen con **ma
 
 - **Sin el resumen se recupera muy poco.** Los metadatos que propone el enunciado (`basic`) recuperan solo el **13 %** de lo que consigue el texto sobre la clase mayoritaria. El coste, la duración o el país dicen algo sobre el tipo de proyecto, pero casi nada sobre su disciplina entre 39 posibles.
 - **La convocatoria sabe más que el presupuesto.** Con el instrumento y el *topic* (`call`) la fracción sube al **22 %**, y el *topic* es, con diferencia, la variable más importante. Tiene sentido: muchos *topics* nombran directamente el área (`SC1` = salud, `ICT` = tecnologías de la información). Aun así, `call` sigue muy lejos del texto: el *topic* indica un área amplia, pero no distingue, por ejemplo, entre *clinical medicine* y *basic medicine*.
-- **Los metadatos se acercan más al texto en las clases ligadas a un programa concreto.** Su F1 llega a cerca del 58 % del F1 del texto en *environmental engineering*, *economics and business* y *mechanical engineering*, y baja al 27 % en *physical sciences* o *mathematics*, que se financian sobre todo por convocatorias abiertas a cualquier disciplina: el 81 % y el 85 % de sus proyectos son ERC o MSCA, frente al 20–28 % de las tres clases anteriores (56 % en todo el conjunto). Detalle: [`results/extension_per_class.csv`](results/extension_per_class.csv).
+- **Los metadatos se acercan más al texto en las clases ligadas a un programa concreto.** Su F1 llega a cerca del 58 % del F1 del texto en *environmental engineering*, *economics and business* y *mechanical engineering*, y baja al 27 % en *physical sciences* o *mathematics*, que se financian sobre todo por convocatorias abiertas a cualquier disciplina: el 81 % y el 85 % de sus proyectos son ERC o MSCA, frente al 20–28 % de las tres clases anteriores (56 % en todo el conjunto; cálculo en la última celda de la sección 5 del notebook 06). Detalle: [`results/extension_per_class.csv`](results/extension_per_class.csv).
 - **Combinar no mejora al texto solo** (resultado negativo). Las dos diferencias son empates según el bootstrap pareado. La explicación más probable es que la información útil de los metadatos ya está en el resumen: un proyecto del *topic* `SC1` habla de pacientes y tratamientos, y eso el TF-IDF ya lo capta. En validación también se ve: cuanto más peso se da a los metadatos en la fusión temprana (`w = 1`), peor resultado.
 - **Una advertencia sobre el *stacking*:** quedó claramente por debajo del texto solo en validación (≈ 0,38 frente a 0,435). Nuestra hipótesis es que, al aprender a combinar 39 puntuaciones con *gradient boosting*, sobreajusta las clases pequeñas, que tienen muy pocos ejemplos para estimar esa combinación. En cualquier caso, la validación lo descartó.
 
@@ -618,16 +618,23 @@ Todos los hiperparámetros, el peso `w` y la forma de fusión se eligen con **ma
 
 ## 8. Conclusiones y limitaciones
 
-<!-- TODO (todo el equipo) -->
+### 8.1. Conclusiones
 
-**Conclusiones**
-- _TODO_
+- **La representación importa más que el clasificador.** TF-IDF es la mejor representación en los dos niveles de la jerarquía (§6.1, §6.2). Con TF-IDF, la SVM lineal, la regresión logística y el MLP quedan a menos de 0,025 de macro-F1 entre sí. En cambio, todos los modelos sobre vectores densos (Word2Vec y BERT congelado) quedan entre 0,067 y 0,090 por debajo de la SVM (§6.3). Para distinguir 39 disciplinas importan las palabras muy concretas de cada área. TF-IDF las mantiene por separado, mientras que al promediar vectores densos se pierden.
+- **Un modelo lineal sobre TF-IDF iguala a un Transformer ajustado.** La mejor configuración, elegida en validación, es TF-IDF + SVM lineal: macro-F1 de 0,391 [0,373–0,416] en test. El *fine-tuning* de BERT obtiene 0,381 y la diferencia es un empate según el bootstrap pareado (§6.3). La SVM consigue lo mismo en mucho menos tiempo de cálculo y es más fácil de interpretar.
+- **El orden de las representaciones no cambia con el número de clases.** En nivel 1 (6 clases) el macro-F1 sube a 0,627, pero TF-IDF sigue siendo la mejor. Lo único que cambia es que su ventaja sobre Word2Vec se reduce a la mitad, porque para separar grandes áreas basta con el tema general del resumen (§6.2).
+- **Buena parte del error se debe a la etiqueta, no al modelo.** El 70 % de los errores de la mejor configuración son confusiones entre categorías hermanas o predicen otra categoría real del proyecto, descartada al quedarnos con la primera. Si se acepta cualquiera de las categorías del proyecto, la accuracy sube de 0,532 a 0,796 (§6.5). Es el techo que anticipaba la §1.3.
+- **Las clases minoritarias son las peores.** El F1 por clase está muy correlacionado con el número de ejemplos de entrenamiento (ρ = 0,82), y las cinco clases más pequeñas tienen F1 = 0 (§6.4). Como el macro-F1 da el mismo peso a cada clase, esas cinco clases bajan bastante el resultado global.
+- **El resumen es imprescindible (extensión).** Sin el texto, los metadatos que propone el enunciado recuperan solo el 13 % de la mejora que consigue el texto sobre la clase mayoritaria, y el 22 % si se añade la convocatoria. Combinarlos con el texto no mejora nada: la diferencia es un empate (§7.2). La información útil de los metadatos sobre la disciplina ya está en el resumen.
 
-**Limitaciones**
-- Una sola etiqueta por proyecto: el techo de rendimiento está limitado por la ambigüedad de la etiqueta (§1.3).
-- Posible sesgo por cómo se generaron las etiquetas: con NLP automático sobre el mismo texto de entrada.
-- Clases con muy pocos ejemplos (7 clases con menos de 100): su F1 tiene una varianza muy alta en test.
-- _TODO_
+### 8.2. Limitaciones
+
+- **Una sola etiqueta por proyecto.** El techo de rendimiento está limitado por la ambigüedad de la etiqueta: solo el 32 % de los proyectos tiene todos sus términos bajo la misma categoría de nivel 2 (§1.3). Las métricas penalizan como error predicciones que corresponden a otra área real del proyecto.
+- **Posible sesgo por cómo se generaron las etiquetas.** Los términos EuroSciVoc se sugirieron con herramientas automáticas de NLP aplicadas al mismo texto que usamos como entrada. Esto puede favorecer a TF-IDF, que se fija en las palabras exactas del texto, a menudo parecidas a los nombres de las categorías (§6.5).
+- **Clases con muy pocos ejemplos.** Siete clases tienen menos de 100 proyectos (§2.2), y en test algunas tienen entre 1 y 6. Su F1 tiene una varianza muy alta, y las conclusiones por clase solo son fiables para las clases grandes.
+- **Una única partición y una única semilla.** Los intervalos de confianza indican cuánto cambiaría el resultado con otro conjunto de test, pero no cuánto cambiaría al volver a entrenar. No repetimos los entrenamientos con varias semillas, y en los modelos con una parte aleatoria (Word2Vec, MLP y *fine-tuning*) el resultado puede variar un poco de una ejecución a otra.
+- **Búsqueda de hiperparámetros limitada por el cómputo.** Las rejillas son pequeñas y, en algún caso, el mejor valor quedó en el borde (regresión logística sobre TF-IDF, §5.1). El *fine-tuning* solo compara dos entrenamientos de un único modelo base, y ambos seguían mejorando en la última época permitida (§5.3). Para los embeddings congelados solo se probaron dos modelos (BERT y SciBERT) y dos formas de obtener un vector por documento (CLS y *mean pooling*) (§4.3).
+- **Resúmenes duplicados.** Hay 25 resúmenes repetidos en el conjunto de datos. Con la partición común, 6 resúmenes de test aparecen también en train (§2.1). Es una fuga despreciable (0,1 % del test), pero no se eliminó.
 
 ---
 
@@ -740,5 +747,6 @@ Las predicciones siguen el formato común `projectID`, `y_true`, `y_pred`, para 
 - Bibliotecas: scikit-learn, PyTorch, Hugging Face Transformers, Gensim, spaCy, pandas, matplotlib, seaborn, wordcloud.
 - Mikolov, T., Chen, K., Corrado, G. y Dean, J. (2013). *Efficient Estimation of Word Representations in Vector Space*. arXiv:1301.3781. (Word2Vec: CBOW y skip-gram.)
 - Řehůřek, R. y Sojka, P. (2010). *Software Framework for Topic Modelling with Large Corpora*. LREC Workshop on New Challenges for NLP Frameworks. (Gensim, usado para entrenar Word2Vec.)
+- Devlin, J., Chang, M.-W., Lee, K. y Toutanova, K. (2019). *BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding*. NAACL-HLT 2019. arXiv:1810.04805. (Modelo `google-bert/bert-base-uncased`, usado para los embeddings congelados y el *fine-tuning*.)
+- Beltagy, I., Lo, K. y Cohan, A. (2019). *SciBERT: A Pretrained Language Model for Scientific Text*. EMNLP-IJCNLP 2019. arXiv:1903.10676. (Modelo `allenai/scibert_scivocab_uncased`, comparado con BERT en §4.3.)
 - El código de las secciones 1 y 2 del notebook 03 y `src/nn_models.py` se escribió con ayuda de un asistente de IA (Claude, Anthropic) y fue revisado y ejecutado por el equipo.
-- _TODO: indicar aquí cualquier fragmento de código externo o material de terceros que se haya utilizado, con su fuente._

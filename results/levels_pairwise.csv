@@ -1,0 +1,5 @@
+nivel,comparación,modelo_a,modelo_b,diff,diff_lo,diff_hi,p_value,significant
+Nivel 2,tfidf − word2vec,tfidf / svc,word2vec / mlp,0.06680012282266673,0.04681627831667045,0.08717335507999652,0.0,True
+Nivel 2,word2vec − bert,word2vec / mlp,bert / mlp,0.016254542967177432,-0.004492861137993454,0.03863840121488368,0.104,False
+Nivel 1,tfidf − word2vec,tfidf / svc,word2vec / mlp,0.035481219714479595,0.015919737523876817,0.053079625562342296,0.0,True
+Nivel 1,word2vec − bert,word2vec / mlp,bert / mlp,0.03255860708530278,0.015089172293646013,0.04877923436149298,0.002,True
