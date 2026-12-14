@@ -1,6 +1,6 @@
 # Configuración, recursos y tiempos de los experimentos de Isa
 
-Registro de lo ejecutado, elaborado el 6 de diciembre de 2026 a partir de los metadatos, historiales y salidas guardadas de los notebooks. No contiene nuevas ejecuciones ni métricas de test. Complementa el [índice de resultados](README.md); su contenido se resumirá en los apartados 4.3 y 5.3 del README principal durante la integración.
+Registro de lo ejecutado, elaborado el 6 de diciembre de 2026 a partir de los metadatos, historiales y salidas guardadas de los notebooks. No contiene nuevas ejecuciones ni métricas de test. Su contenido se resume en los apartados 4.3 y 5.3 del README principal.
 
 ## 1. Datos y protocolo común
 
@@ -9,7 +9,7 @@ Registro de lo ejecutado, elaborado el 6 de diciembre de 2026 a partir de los me
 - Particiones existentes: train 22.365, validación 4.793, test 4.793; estratificación y semilla 42. Se reutilizan los identificadores de `data/splits/` mediante `load_splits`.
 - Identificadores únicos, ausencia de solapamientos, cobertura, presencia de las 39 clases y textos válidos comprobados. El orden de vectores y etiquetas se vincula mediante `projectID`, no mediante el orden de los CSV de splits.
 - Todos los escaladores y clasificadores se ajustan solo con train. Validación se utiliza para selección de representación, hiperparámetros y checkpoint. No se reentrena con train+val.
-- Test se ha representado y se han guardado sus predicciones tras cerrar las selecciones. No se han calculado sus métricas de clasificación; se reservan para la evaluación conjunta con Adrián.
+- Test se ha representado y se han guardado sus predicciones tras cerrar las selecciones. Sus métricas de clasificación no se calculan aquí, sino en la evaluación conjunta (notebook 05, README §6).
 - Código común utilizado en Colab: commit `069b9c773042c5864821080bef6dcf527c3ef365`, trasladado con `git archive` de `src/`, splits y requirements. Los Excel se subieron directamente a la sesión.
 
 Las huellas SHA-256 de IDs, textos, etiquetas y orden de train/val están en los metadatos originales. Se han contrastado los CSV finales con los identificadores y las etiquetas comunes del repositorio.
@@ -186,7 +186,7 @@ Estos tiempos incluyen tokenización, transferencias, inferencia y pooling. Excl
 - Prueba de backward antes de entrenar, entrada (8,512): pico asignado 2.231 GiB. No se había creado el estado de AdamW ni se había aplicado un paso de optimizador.
 - No se midió el pico máximo de memoria del entrenamiento completo. Los valores anteriores no representan todo el consumo de la GPU ni deben presentarse como esa medida.
 
-## 6. Archivos y evaluación pendiente
+## 6. Archivos y evaluación
 
 Predicciones de logística y FT2 en la raíz de results/, siguiendo src.results. Cada CSV tiene projectID, y_true, y_pred con códigos originales. Los CSV se guardaron, releyeron y comprobaron contra sus arrays; los de validación permiten reproducir las métricas documentadas sin ejecutar modelos.
 
@@ -203,8 +203,6 @@ Los dos CSV y `bert_mean_logreg_l1_metadata.json` están en la raíz de
 `results/`. El notebook 04 incluye su reproducción mediante
 `GUARDAR_LOGREG_L1`.
 
-Adrián realizará la evaluación conjunta de test, los intervalos de
-confianza y el análisis de errores. Queda pendiente integrar esos
-resultados en el informe y completar la comparación entre representaciones.
-
-La limpieza global del repositorio, incluida la revisión de los datos brutos versionados, se pospone según el acuerdo del equipo. Este documento no modifica los experimentos de los compañeros ni sustituye la revisión final de requisitos del enunciado.
+La evaluación conjunta de test, los intervalos de confianza, la comparación
+entre representaciones y el análisis de errores están en el notebook 05 y
+en el apartado 6 del README principal.

@@ -20,10 +20,12 @@ MODELOS = {
 
 
 def leer_json(ruta):
+    """Lee un archivo JSON."""
     return json.loads(Path(ruta).read_text(encoding="utf-8"))
 
 
 def guardar_json(ruta, contenido):
+    """Guarda un JSON sin sobrescribir: si ya existe, exige que el contenido sea el mismo."""
     ruta = Path(ruta)
     if ruta.exists():
         if leer_json(ruta) != contenido:
@@ -35,12 +37,14 @@ def guardar_json(ruta, contenido):
 
 
 def firma(contenido):
+    """SHA-256 de un diccionario, independiente del orden de sus claves."""
     return hashlib.sha256(
         json.dumps(contenido, sort_keys=True).encode("utf-8")
     ).hexdigest()
 
 
 def sha256_archivo(ruta):
+    """SHA-256 de un archivo, leído por fragmentos de 1 MiB para no cargarlo entero en memoria."""
     resumen = hashlib.sha256()
     with Path(ruta).open("rb") as archivo:
         for fragmento in iter(lambda: archivo.read(1024 * 1024), b""):
@@ -49,6 +53,10 @@ def sha256_archivo(ruta):
 
 
 def huella_dataset(datos):
+    """SHA-256 de los identificadores, textos y etiquetas, en su orden.
+
+    Permite detectar si unos embeddings guardados se calcularon con otros datos.
+    """
     resumen = hashlib.sha256()
     for pid, texto, etiqueta in datos[
         ["projectID", "summary", "label_l2"]
@@ -62,6 +70,11 @@ def huella_dataset(datos):
 
 
 def verificar_particiones(df, particiones, splits_dir):
+    """Comprueba que las particiones son las comunes del equipo.
+
+    Deben coincidir con los CSV de `splits_dir`, no solaparse, cubrir todo `df`,
+    contener las 39 clases y no tener textos vacíos.
+    """
     assert df["projectID"].is_unique
     clases = set(df["label_l2"])
     assert len(clases) == 39
@@ -81,6 +94,11 @@ def verificar_particiones(df, particiones, splits_dir):
 
 
 def analizar_longitudes(train, max_length=512, batch_size=128):
+    """Mide la longitud en tokens de los textos de train con cada tokenizador.
+
+    Incluye los dos tokens especiales. Sirve para decidir la longitud máxima y
+    estimar cuánto contenido se pierde al truncar.
+    """
     from transformers import AutoTokenizer
 
     filas = []
@@ -106,12 +124,17 @@ def analizar_longitudes(train, max_length=512, batch_size=128):
             "n_mayor_512": int((n > max_length).sum()),
             "porcentaje_mayor_512": 100 * (n > max_length).mean(),
             "tokens_perdidos": int(perdidos.sum()),
+            # n - 2: se descuentan [CLS] y [SEP], que no son contenido.
             "porcentaje_contenido_perdido": 100 * perdidos.sum() / (n - 2).sum(),
         })
     return pd.DataFrame(filas)
 
 
 def pool_documentos(hidden, attention_mask, special_tokens_mask):
+    """Devuelve dos vectores por documento: el de [CLS] y la media de sus tokens.
+
+    La media solo incluye tokens de contenido: excluye padding, [CLS] y [SEP].
+    """
     mascara = (
         attention_mask.to(device=hidden.device, dtype=torch.bool)
         & ~special_tokens_mask.to(device=hidden.device, dtype=torch.bool)
@@ -119,12 +142,17 @@ def pool_documentos(hidden, attention_mask, special_tokens_mask):
     cantidades = mascara.sum(dim=1)
     if (cantidades == 0).any().item():
         raise ValueError("Hay un documento sin tokens de contenido")
+    # Los tokens excluidos se ponen a 0 para que no sumen; se divide entre los válidos.
     contenido = hidden.masked_fill(~mascara.unsqueeze(-1), 0.0)
     return hidden[:, 0, :], contenido.sum(dim=1) / cantidades.unsqueeze(-1)
 
 
 @torch.inference_mode()
 def extraer_bloque(datos, modelo, tokenizer, batch_size=8, max_length=512):
+    """Calcula los vectores CLS y mean de los documentos de `datos`.
+
+    El modelo debe estar en modo evaluación y con los pesos congelados.
+    """
     assert len(datos) > 0 and datos["projectID"].is_unique
     assert tokenizer.padding_side == "right"
     assert not modelo.training
@@ -156,6 +184,11 @@ def extraer_bloque(datos, modelo, tokenizer, batch_size=8, max_length=512):
 
 
 def leer_bloque(ruta, ids, metadata):
+    """Lee un bloque guardado y comprueba que es válido antes de reutilizarlo.
+
+    Valida la configuración (firma), los identificadores y su orden, la forma y el
+    tipo de los vectores. Devuelve (bloque, segundos de extracción).
+    """
     with np.load(ruta, allow_pickle=False) as archivo:
         assert set(archivo.files) == {
             "projectID", "cls", "mean", "firma_metadatos", "segundos_extraccion"
@@ -173,6 +206,11 @@ def leer_bloque(ruta, ids, metadata):
 
 
 def extraer_particiones(nombre, particiones, carpeta, device=None):
+    """Extrae los embeddings de cada partición y los guarda en bloques de 1.024 documentos.
+
+    Los bloques ya guardados se validan y se reutilizan, de modo que una sesión de
+    Colab interrumpida puede continuar donde se quedó.
+    """
     from transformers import AutoModel, AutoTokenizer
 
     model_id, revision = MODELOS[nombre]
@@ -207,6 +245,7 @@ def extraer_particiones(nombre, particiones, carpeta, device=None):
                 if ruta.exists():
                     _, segundos = leer_bloque(ruta, ids, metadata)
                 else:
+                    # El modelo solo se carga si queda algún bloque por calcular.
                     if modelo is None:
                         tokenizer = AutoTokenizer.from_pretrained(
                             model_id, revision=revision
@@ -217,6 +256,7 @@ def extraer_particiones(nombre, particiones, carpeta, device=None):
                         modelo.requires_grad_(False)
                         modelo.eval()
                         assert modelo.config.hidden_size == 768
+                    # La GPU trabaja en asíncrono: se sincroniza para medir bien el tiempo.
                     if str(dispositivo).startswith("cuda"):
                         torch.cuda.synchronize()
                     comienzo = time.perf_counter()
@@ -228,10 +268,12 @@ def extraer_particiones(nombre, particiones, carpeta, device=None):
                             firma_metadatos=np.asarray(firma(metadata)),
                             segundos_extraccion=np.asarray(segundos),
                         )
+                    # Relee el bloque recién escrito para comprobar que se guardó bien.
                     leer_bloque(ruta, ids, metadata)
                 total += segundos
                 print(f"{nombre} {split}: {fin}/{len(datos)}")
             print(f"{nombre} {split}: {total:.2f} s de extracción acumulada")
+    # Libera la memoria aunque haya un error, para poder cargar el siguiente modelo.
     finally:
         del modelo, tokenizer
         gc.collect()
@@ -240,6 +282,7 @@ def extraer_particiones(nombre, particiones, carpeta, device=None):
 
 
 def cargar_particion(carpeta, nombre, split, datos):
+    """Une los bloques guardados de una partición, en el mismo orden que `datos`."""
     carpeta = Path(carpeta) / nombre
     metadata = leer_json(carpeta / "metadata.json")
     assert metadata["modelo"] == MODELOS[nombre][0]
@@ -261,6 +304,7 @@ def cargar_particion(carpeta, nombre, split, datos):
 
 
 def leer_npz(ruta, datos):
+    """Lee la matriz de embeddings entregada y comprueba su SHA-256, identificadores y forma."""
     ruta = Path(ruta)
     metadata = leer_json(ruta.parent / "metadata.json")
     assert sha256_archivo(ruta) == metadata["archivos"][ruta.name]["sha256"]
@@ -275,6 +319,10 @@ def leer_npz(ruta, datos):
 
 
 def exportar_entrega(carpeta, seleccion, particiones, destino):
+    """Guarda en un NPZ por partición la representación seleccionada, sin estandarizar.
+
+    Escribe también `metadata.json`, con el SHA-256 de cada archivo.
+    """
     destino = Path(destino)
     destino.mkdir(parents=True, exist_ok=True)
     nombre, pooling = seleccion["modelo"], seleccion["pooling"]
@@ -311,6 +359,7 @@ def exportar_entrega(carpeta, seleccion, particiones, destino):
 
 
 def figuras_embeddings(resultados, destino):
+    """Genera las figuras de selección de embeddings y de búsqueda de la regresión logística."""
     import matplotlib.pyplot as plt
 
     resultados, destino = Path(resultados), Path(destino)

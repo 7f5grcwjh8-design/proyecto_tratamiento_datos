@@ -9,7 +9,6 @@ from sklearn.model_selection import train_test_split
 
 from .data import RANDOM_STATE, SPLITS_DIR
 
-# TODO (Marco): fijar las proporciones definitivas y reflejarlas en el README (§3)
 VAL_SIZE = 0.15
 TEST_SIZE = 0.15
 

@@ -185,7 +185,7 @@ Tras el preprocesado, los resúmenes pasan de 265 palabras de media a 156 lemas.
 
 Notebook: [`notebooks/03_word2vec_pytorch.ipynb`](notebooks/03_word2vec_pytorch.ipynb), sección 1.
 
-- **Embeddings entrenados sobre el corpus**, solo con los 22.365 resúmenes de **train** (3,5 millones de tokens). No usamos vectores preentrenados: el vocabulario es muy técnico (*qubit*, *photovoltaic*, *pertussis*…) y muchos de estos términos faltarían en un modelo general. A cambio, 35.000 resúmenes es un corpus pequeño para estimar buenos embeddings.
+- **Embeddings entrenados sobre el corpus**, solo con los 22.365 resúmenes de **train** (3,5 millones de tokens). No usamos vectores preentrenados: el vocabulario es muy técnico (*qubit*, *photovoltaic*, *pertussis*…) y muchos de estos términos faltarían en un modelo general. A cambio, 22.365 resúmenes es un corpus pequeño para estimar buenos embeddings.
 - **Entrada:** los mismos lemas que el TF-IDF (§4.1), sin bigramas.
 - **Hiperparámetros:** `window = 5`, `min_count = 5`, 10 épocas. Vocabulario resultante: 22.787 palabras. La dimensión, el algoritmo (CBOW o skip-gram) y la forma de promediar se eligieron en validación (tabla inferior).
 - **Vector de documento:** media de los embeddings de sus palabras, **ponderada por el IDF** de cada palabra (calculado solo con train). Así los términos específicos pesan más que los genéricos (*project*, *research*), que en una media simple diluyen el vector.
@@ -197,7 +197,7 @@ Notebook: [`notebooks/03_word2vec_pytorch.ipynb`](notebooks/03_word2vec_pytorch.
 | Validación | 3,58 % | 0 |
 | Test | 3,53 % | 0 |
 
-Las palabras OOV son las que aparecen menos de 5 veces en train. En validación y test hay algo más porque contienen palabras que Word2Vec no ha visto. El único documento vacío es un resumen de una sola palabra (§4.1).
+Las palabras OOV son las que aparecen menos de 5 veces en train. En validación y test hay algo más porque contienen palabras que Word2Vec no ha visto. El único documento vacío es un resumen de una sola palabra.
 
 - **Reproducibilidad:** Word2Vec se entrena con un solo hilo (`workers = 1`), semilla fija y una función de hash estable (MD5). Con el `hash()` por defecto de Python, que cambia en cada sesión, los vectores serían distintos en cada ejecución aunque se fije la semilla.
 - **Estandarización:** los vectores se estandarizan (`StandardScaler`, ajustado solo con train) antes de cualquier clasificador.
@@ -206,19 +206,19 @@ Las palabras OOV son las que aparecen menos de 5 veces en train. En validación 
 
 | Dimensión | Algoritmo | Promedio | Macro-F1 val | Accuracy val | Entrenamiento (s) |
 |---|---|---|---|---|---|
-| **300** | **skip-gram** | **ponderado IDF** | **0,288** | **0,386** | 287 |
-| 100 | skip-gram | ponderado IDF | 0,280 | 0,370 | 176 |
-| 300 | CBOW | ponderado IDF | 0,276 | 0,379 | 75 |
-| 300 | skip-gram | simple | 0,274 | 0,373 | 287 |
-| 100 | skip-gram | simple | 0,270 | 0,360 | 176 |
-| 100 | CBOW | ponderado IDF | 0,268 | 0,359 | 45 |
-| 300 | CBOW | simple | 0,265 | 0,364 | 75 |
-| 100 | CBOW | simple | 0,255 | 0,348 | 45 |
+| **300** | **skip-gram** | **ponderado IDF** | **0,288** | **0,386** | 401 |
+| 100 | skip-gram | ponderado IDF | 0,280 | 0,370 | 252 |
+| 300 | CBOW | ponderado IDF | 0,276 | 0,379 | 106 |
+| 300 | skip-gram | simple | 0,274 | 0,373 | 401 |
+| 100 | skip-gram | simple | 0,270 | 0,360 | 252 |
+| 100 | CBOW | ponderado IDF | 0,268 | 0,359 | 125 |
+| 300 | CBOW | simple | 0,265 | 0,364 | 106 |
+| 100 | CBOW | simple | 0,255 | 0,348 | 125 |
 
 Tabla completa: [`results/w2v_config_val_search.csv`](results/w2v_config_val_search.csv).
 
 - **La media ponderada por IDF mejora siempre**, en torno a +0,01 de macro-F1 en las cuatro parejas.
-- **Skip-gram supera a CBOW** con la misma dimensión, a costa de tardar unas 4 veces más.
+- **Skip-gram supera a CBOW** con la misma dimensión, a costa de tardar entre 2 y 4 veces más.
 - **300 dimensiones superan a 100.**
 - Las diferencias son pequeñas frente a la incertidumbre de validación (IC 95 % ≈ ±0,027, §5.1): las tres mejores configuraciones están a menos de 0,012 entre sí. Elegimos la primera, pero no podemos afirmar que sea mejor que las dos siguientes.
 
@@ -351,7 +351,7 @@ La salida no lleva *softmax*: la aplica internamente la función de pérdida. Es
 | 256 | 0,5 | 0,001 | Sí | 9 | 0,313 | 0,390 |
 
 - **512 neuronas funcionan mejor que 256:** las cuatro mejores configuraciones las usan.
-- **Ponderar la pérdida no ayuda con Word2Vec.** Sin ponderar gana en 6 de las 8 parejas, y ponderar baja siempre la accuracy (de ~0,48 a ~0,41), porque la red predice más a menudo las clases pequeñas y se equivoca más en las grandes. Es lo mismo que observamos con la regresión logística sobre Word2Vec (§5.1) y lo contrario que con TF-IDF.
+- **Ponderar la pérdida no ayuda con Word2Vec.** Sin ponderar gana en 6 de las 8 parejas, y ponderar baja siempre la accuracy (de ~0,48 a ~0,41), porque la red predice más a menudo las clases pequeñas y se equivoca más en las grandes. Es lo mismo que observamos con la regresión logística sobre Word2Vec (notebook 03, sección 1.5) y lo contrario que con TF-IDF.
 - **La tasa de aprendizaje baja (0,0003) necesita más épocas** (15–47 frente a 9–30) y no da mejores resultados.
 - **Las diferencias entre las mejores configuraciones son pequeñas** frente a la incertidumbre de validación (±0,027, §5.1).
 
@@ -369,7 +369,7 @@ La salida no lleva *softmax*: la aplica internamente la función de pérdida. Es
 
 | Representación | Modelo | Hiperparámetros elegidos | Macro-F1 val | Accuracy val |
 |---|---|---|---|---|
-| Word2Vec | Regresión logística (§5.1) | `C = 0,1`, sin ponderar | 0,317 | 0,458 |
+| Word2Vec | Regresión logística (notebook 03, sección 1.5) | `C = 0,1`, sin ponderar | 0,317 | 0,458 |
 | Word2Vec | **MLP** | 512 neuronas, `dropout = 0,5`, tasa 0,001, sin ponderar, 30 épocas | **0,357** | 0,479 |
 | TF-IDF | SVM lineal (§5.1) | `C = 1`, `class_weight = balanced` | **0,435** | 0,546 |
 | TF-IDF | MLP | 256 neuronas, `dropout = 0,5`, tasa 0,001, ponderada, 6 épocas | 0,389 | 0,519 |
@@ -546,7 +546,7 @@ La matriz está normalizada por filas y agrupa las clases por su raíz de nivel 
 | Baseline (aleatorio estratificado) | 94,2 % | 21,8 % | 21,8 % | 6,4 % | 26,3 % |
 
 - **¿Entre categorías hermanas o no relacionadas?** El 33 % de los errores de la SVM caen en una categoría hermana (misma raíz de nivel 1). Si los errores se repartieran al azar, con la misma frecuencia de predicción de cada clase, cabría esperar un 21 %. El modelo se equivoca entre hermanas más de lo que tocaría por azar, pero dos de cada tres errores siguen siendo entre raíces distintas.
-- **Pero «no relacionadas» según la taxonomía no significa «no relacionadas» de verdad.** Las confusiones más frecuentes son *biological sciences* → *basic medicine* (41 casos), *computer and information sciences* → *electrical engineering* (37) y *electrical engineering* → *computer and information sciences* (30). Son áreas muy próximas, pero EuroSciVoc las pone bajo raíces distintas (ciencias naturales frente a ciencias médicas, o frente a ingeniería).
+- **Pero «no relacionadas» según la taxonomía no significa «no relacionadas» de verdad.** Las confusiones más frecuentes entre raíces distintas son *biological sciences* → *basic medicine* (41 casos), *computer and information sciences* → *electrical engineering* (37) y *electrical engineering* → *computer and information sciences* (30). Son áreas muy próximas, pero EuroSciVoc las pone bajo raíces distintas (ciencias naturales frente a ciencias médicas, o frente a ingeniería).
 - **¿Ambigüedad de la etiqueta o fallo del modelo?** En el **56 %** de los errores, la clase predicha es **una de las otras categorías de nivel 2 del propio proyecto**, de las descartadas al quedarnos solo con la primera. En test, el 68,8 % de los proyectos tiene más de una categoría de nivel 2. Esos errores no son fallos reales del modelo, sino una consecuencia de convertir el problema en uno de etiqueta única (§1.3).
 - **En total, el 70 % de los errores se explican por la taxonomía o por la etiqueta** (hermana o etiqueta descartada). En el baseline aleatorio solo ocurre en el 26 %.
 - **El patrón se repite en todos los modelos**, con un matiz. Entre el 65 % y el 70 % de los errores de cualquier modelo son hermana o etiqueta descartada, pero en los modelos TF-IDF la etiqueta descartada pesa más (54–56 %, sin contar Complement NB) que en los densos: Word2Vec, BERT sin ajustar y *fine-tuning* (47–51 %). Una posible explicación es que TF-IDF se apoya en términos literales, que coinciden con los nombres de varios conceptos EuroSciVoc del proyecto (§5.1). Así, cuando falla, suele elegir otra de sus etiquetas reales.
@@ -612,7 +612,7 @@ Todos los hiperparámetros, el peso `w` y la forma de fusión se eligen con **ma
 
 - **Sin el resumen se recupera muy poco.** Las variables administrativas que propone el enunciado (`basic`) recuperan solo el **13 %** de lo que consigue el texto sobre la clase mayoritaria. El coste, la duración o el país dicen algo sobre el tipo de proyecto, pero casi nada sobre su disciplina entre 39 posibles.
 - **La convocatoria sabe más que el presupuesto.** Con el instrumento y el *topic* (`call`) la fracción sube al **22 %**, y el *topic* es, con diferencia, la variable más importante. Tiene sentido: muchos *topics* nombran directamente el área (`SC1` = salud, `ICT` = tecnologías de la información). Aun así, `call` sigue muy lejos del texto: el *topic* indica un área amplia, pero no distingue, por ejemplo, entre *clinical medicine* y *basic medicine*.
-- **Las variables administrativas se acercan más al texto en las clases ligadas a un programa concreto.** Su F1 llega a cerca del 58 % del F1 del texto en *environmental engineering*, *economics and business* y *mechanical engineering*, y baja al 27 % en *physical sciences* o *mathematics*, que se financian sobre todo por convocatorias abiertas a cualquier disciplina: el 81 % y el 85 % de sus proyectos son ERC o MSCA, frente al 20–28 % de las tres clases anteriores (56 % en todo el conjunto; cálculo en la última celda de la sección 5 del notebook 06). Detalle: [`results/extension_per_class.csv`](results/extension_per_class.csv).
+- **Las variables administrativas se acercan más al texto en las clases ligadas a un programa concreto.** Su F1 llega a cerca del 58 % del F1 del texto en *environmental engineering*, *economics and business* y *mechanical engineering*, y baja al 27–28 % en *physical sciences* y *mathematics*, que se financian sobre todo por convocatorias abiertas a cualquier disciplina: el 81 % y el 85 % de sus proyectos son ERC o MSCA, frente al 20–28 % de las tres clases anteriores (56 % en todo el conjunto; cálculo en la última celda de la sección 5 del notebook 06). Detalle: [`results/extension_per_class.csv`](results/extension_per_class.csv).
 - **Combinar no mejora al texto solo** (resultado negativo). Las dos diferencias son empates según el bootstrap pareado. La explicación más probable es que la información útil de las variables administrativas ya está en el resumen: un proyecto del *topic* `SC1` habla de pacientes y tratamientos, y eso el TF-IDF ya lo capta. En validación también se ve: cuanto más peso se da a las variables administrativas en la fusión temprana (`w = 1`), peor resultado.
 
 ---
@@ -691,12 +691,14 @@ pip install -r requirements.txt
 python -m spacy download en_core_web_sm
 ```
 
-Los notebooks de Transformers están pensados para ejecutarse en **Google Colab con GPU**.
+El notebook de Transformers (04) está pensado para ejecutarse en **Google Colab con GPU**.
+
+`requirements.txt` no fija versiones, así que otras versiones de las bibliotecas pueden dar resultados ligeramente distintos. Las usadas en el *fine-tuning* están registradas en [`protocolo.json`](results/transformers/finetuning/protocolo.json).
 
 ### 9.4. Orden de ejecución
 
 0. `00_eda` (opcional, independiente del resto): análisis exploratorio y figuras de la sección 2.
-1. `01_target_and_split`: construye la etiqueta y guarda los índices de la partición. **No hace falta ejecutarlo:** la partición común ya está en `data/splits/`. Si se ejecuta, la celda de la partición se detiene con `FileExistsError` a propósito, para no sobrescribirla (`make_splits(..., overwrite=False)` en `src/splits.py`).
+1. `01_target_and_split`: construye la etiqueta y guarda los índices de la partición. **No hace falta ejecutarlo:** la partición común ya está en `data/splits/`. Si se ejecuta, carga esa partición y no la sobrescribe; solo la crea si no existe.
 2. `02_tfidf_sklearn`: TF-IDF y modelos de scikit-learn.
 3. `04_transformers`: embeddings sin ajustar de BERT y *fine-tuning* (ver §9.5). Va **antes** que el 03, porque el 03 usa sus embeddings.
 4. Copiar los embeddings de BERT a la carpeta donde los busca el 03: el contenido de `data/cache/contextual_embeddings/entrega_bert_mean/` (`bert_train.npz`, `bert_val.npz`, `bert_test.npz` y `metadata.json`) va a `data/cache/bert/`.
@@ -753,4 +755,4 @@ Las predicciones siguen el formato común `projectID`, `y_true`, `y_pred`, para 
 - Řehůřek, R. y Sojka, P. (2010). *Software Framework for Topic Modelling with Large Corpora*. LREC Workshop on New Challenges for NLP Frameworks. (Gensim, usado para entrenar Word2Vec.)
 - Devlin, J., Chang, M.-W., Lee, K. y Toutanova, K. (2019). *BERT: Pre-training of Deep Bidirectional Transformers for Language Understanding*. NAACL-HLT 2019. arXiv:1810.04805. (Modelo `google-bert/bert-base-uncased`, usado para los embeddings sin ajustar y el *fine-tuning*.)
 - Beltagy, I., Lo, K. y Cohan, A. (2019). *SciBERT: A Pretrained Language Model for Scientific Text*. EMNLP-IJCNLP 2019. arXiv:1903.10676. (Modelo `allenai/scibert_scivocab_uncased`, comparado con BERT en §4.3.)
-- El código de las secciones 1 y 2 del notebook 03 y `src/nn_models.py` se escribió con ayuda de un asistente de IA (Claude, Anthropic) y fue revisado y ejecutado por el equipo.
+- En el desarrollo del proyecto se ha utilizado, de forma general, un asistente de IA (Claude, Anthropic) como apoyo. Todo el trabajo ha sido revisado y ejecutado por el equipo.

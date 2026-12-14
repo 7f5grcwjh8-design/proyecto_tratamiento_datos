@@ -3,7 +3,7 @@
 Responsable: Marco.
 Usado por: todos los notebooks. No modificar sin avisar al equipo.
 
-La lógica de la etiqueta es la misma que en `proyecto-1.ipynb` (EDA):
+La lógica de la etiqueta es la misma que en `notebooks/00_eda.ipynb` (EDA):
 se conserva el 90,31 % de los proyectos (punto de control del enunciado).
 """
 import ast
